@@ -1,0 +1,38 @@
+# 평소 말로 적은 전략 10개를 명세로 옮기는지 본다. 모델을 고르는 시험에 쓴다.
+# expect의 왼쪽은 규칙 안의 자리, 오른쪽은 맞는 값 또는 [최소, 최대]. unsupported는 "아직 검증할 수 없음"이 정답이다.
+version: 1
+items:
+  - id: s01
+    text: 20일 이동평균선이 60일 이동평균선을 위로 뚫고 올라가면 사고, 다시 아래로 내려가면 판다.
+    expect: {type: event, entry.0.left.kind: sma, entry.0.left.n: 20, entry.0.op: cross_above, entry.0.right.kind: sma,
+             entry.0.right.n: 60, exit.0.left.n: 20, exit.0.op: cross_below, exit.0.right.n: 60}
+  - id: s02
+    text: 52주 신고가를 종가로 넘긴 종목을 사서 한 달 들고 있다가 판다.
+    expect: {type: event, entry.0.left.kind: close, entry.0.right.kind: highest_close, entry.0.right.n: [240, 260],
+             hold_days: [19, 23]}
+  - id: s03
+    text: 한 달에 한 번, 지난 6개월 수익률이 가장 높은 20종목으로 갈아탄다.
+    expect: {type: rank, by.kind: return, by.n: [115, 130], by.skip: 0, order: high, top_n: 20, rebalance: monthly}
+  - id: s04
+    text: 매주 지난 5거래일 동안 가장 많이 떨어진 30종목을 똑같은 금액으로 산다. 다음 주에 다시 뽑는다.
+    expect: {type: rank, by.kind: return, by.n: 5, by.skip: 0, order: low, top_n: 30, rebalance: weekly}
+  - id: s05
+    text: 거래량이 20일 평균의 3배 넘게 터지면서 종가가 20일선 위에 있으면 사고, 10거래일 뒤에 판다.
+    expect: {type: event, entry.*.left.kind: volume_ratio, entry.*.right: 3, hold_days: 10}
+  - id: s06
+    text: 60일 변동성이 가장 낮은 50종목을 달마다 똑같이 나눠 담는다.
+    expect: {type: rank, by.kind: volatility, by.n: 60, order: low, top_n: 50, rebalance: monthly}
+  - id: s07
+    text: 5일선이 20일선 위로 올라오면 산다. 8퍼센트 빠지면 손절하고 20퍼센트 오르면 판다. 둘 다 아니면 40거래일 뒤에 판다.
+    expect: {type: event, entry.0.left.n: 5, entry.0.op: cross_above, entry.0.right.n: 20, stop_loss: 0.08,
+             take_profit: 0.2, hold_days: 40}
+  - id: s08
+    text: 최근 한 달은 빼고 그 앞 11개월 동안 가장 많이 오른 10종목을 매달 바꿔 담는다. 종가가 200일선 위에 있는 종목만 본다.
+    expect: {type: rank, by.kind: return, by.n: [215, 252], by.skip: [18, 23], order: high, top_n: 10,
+             rebalance: monthly, filters.0.left.kind: close, filters.0.right.kind: sma, filters.0.right.n: 200}
+  - id: s09
+    text: RSI가 30 아래로 내려가면 사고 70을 넘으면 판다.
+    expect: unsupported
+  - id: s10
+    text: 외국인이 3일 연속 순매수한 종목을 사서 2주 동안 들고 있는다.
+    expect: unsupported
