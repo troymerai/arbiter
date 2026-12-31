@@ -1,0 +1,46 @@
+package com.arbiter.web;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+
+import java.util.Locale;
+
+@Configuration
+class SecurityConfig {
+
+    @Bean
+    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        return http
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers("/login", "/join", "/app.css", "/error").permitAll()
+                        .requestMatchers("/invites/**").hasRole("TEAM")
+                        .anyRequest().authenticated())
+                .formLogin(f -> f.loginPage("/login").usernameParameter("email").defaultSuccessUrl("/", true))
+                .logout(l -> l.logoutSuccessUrl("/login"))
+                .headers(h -> h.contentSecurityPolicy(c -> c.policyDirectives(
+                        "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")))
+                .build();
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
+
+    @Bean
+    UserDetailsService users(JdbcClient db) {
+        return email -> db.sql("SELECT email, password_hash, role FROM members WHERE email = ?")
+                .param(email.strip().toLowerCase(Locale.ROOT))
+                .query((rs, n) -> User.withUsername(rs.getString("email")).password(rs.getString("password_hash"))
+                        .roles(rs.getString("role")).build())
+                .optional().orElseThrow(() -> new UsernameNotFoundException("없는 회원"));
+    }
+}

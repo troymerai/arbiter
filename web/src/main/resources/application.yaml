@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: arbiter-web
+  datasource:                       # 웹은 자기 표에만 쓸 수 있는 역할로 붙는다
+    url: jdbc:postgresql://${ARBITER_PG_HOST:127.0.0.1}:${ARBITER_PG_PORT:5432}/${ARBITER_DB:arbiter}
+    username: arbiter_web
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+  flyway:                           # 표를 만들고 고치는 일만 주인 역할로 한다
+    user: arbiter_owner
+    password: ${POSTGRES_PASSWORD}
+  thymeleaf:
+    cache: true
+server:
+  address: 127.0.0.1                # 이 PC에서만 열린다. 공개는 배포 단계에서 터널로 한다
+  port: 8710
+  servlet:
+    session:
+      timeout: 12h
+      cookie:
+        http-only: true
+        same-site: lax
+  error:
+    include-message: never
+arbiter:
+  first-invite: true                # 회원이 한 명도 없을 때 팀 초대 코드를 콘솔에 한 번 보여 준다
+  max-waiting: 3                    # 한 사람이 대기열에 넣어 둘 수 있는 검증 수

@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${ARBITER_PG_HOST:127.0.0.1}:${ARBITER_PG_PORT:5432}/arbiter_test
+arbiter:
+  first-invite: false

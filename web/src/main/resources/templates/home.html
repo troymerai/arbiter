@@ -1,0 +1,32 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('내 검증', ~{::section})}">
+<section>
+  <p class="note" th:if="${param.sent}">대기열에 넣었습니다. 작업 PC가 켜져 있을 때 차례로 검증합니다.</p>
+  <ul class="bad" th:if="${problems}" role="alert"><li th:each="p : ${problems}" th:text="${p}"></li></ul>
+  <form th:action="@{/strategies}" method="post" class="stack">
+    <label>전략 명세 (JSON) <textarea name="spec" rows="12" spellcheck="false" required th:text="${spec}"></textarea></label>
+    <button>검증 맡기기</button>
+  </form>
+  <h2>맡긴 검증</h2>
+  <p th:if="${#lists.isEmpty(rows)}">아직 없습니다.</p>
+  <div class="scroll" th:unless="${#lists.isEmpty(rows)}">
+  <table>
+    <thead><tr><th>번호</th><th>전략</th><th>상태</th><th>맡긴 때</th></tr></thead>
+    <tbody>
+    <tr th:each="r : ${rows}">
+      <td th:text="${r.id}"></td>
+      <td><span th:text="${r.name}"></span> <small th:text="${r.version} + '판'"></small></td>
+      <td>
+        <span th:switch="${r.status}"><span th:case="'queued'">기다리는 중</span><span th:case="'running'">검증 중</span><span
+          th:case="'failed'">실패</span><span th:case="'done'"><b th:switch="${r.verdict}"><span
+          th:case="'pass'">통과</span><span th:case="'hold'">판단 보류</span><span th:case="'reject'">기각</span></b>
+          <small th:if="${r.draft}">초안</small></span></span>
+        <small th:if="${r.error}" th:text="${r.error}"></small>
+      </td>
+      <td th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
+    </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+</html>

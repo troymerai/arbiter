@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:fragment="page(title, content)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title th:text="${title} + ' · ARBITER'">ARBITER</title>
+  <link rel="stylesheet" th:href="@{/app.css}">
+</head>
+<body>
+<header>
+  <strong>ARBITER</strong>
+  <nav sec:authorize="isAuthenticated()">
+    <a th:href="@{/}">내 검증</a>
+    <a th:href="@{/ledger}">검증 기록장</a>
+    <a sec:authorize="hasRole('TEAM')" th:href="@{/invites}">초대</a>
+    <form th:action="@{/logout}" method="post"><button class="plain">로그아웃</button></form>
+  </nav>
+</header>
+<main><h1 th:text="${title}">제목</h1><div th:replace="${content}"></div></main>
+<footer>과거 성과는 앞으로의 수익을 보장하지 않습니다. 매매를 권하지 않습니다.</footer>
+</body>
+</html>
