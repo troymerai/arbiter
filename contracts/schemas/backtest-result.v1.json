@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arbiter:backtest-result.v1.json",
+  "$defs": {
+    "GateOutcome": {
+      "enum": [
+        "pass",
+        "hold",
+        "reject",
+        "not_run"
+      ],
+      "title": "GateOutcome",
+      "type": "string"
+    },
+    "GateResult": {
+      "additionalProperties": false,
+      "properties": {
+        "gate": {
+          "title": "Gate",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/GateOutcome"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gate",
+        "outcome"
+      ],
+      "title": "GateResult",
+      "type": "object"
+    },
+    "Metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "cagr": {
+          "title": "Cagr",
+          "type": "number"
+        },
+        "volatility": {
+          "title": "Volatility",
+          "type": "number"
+        },
+        "max_drawdown": {
+          "title": "Max Drawdown",
+          "type": "number"
+        },
+        "sharpe": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sharpe"
+        },
+        "sortino": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sortino"
+        },
+        "total_return": {
+          "title": "Total Return",
+          "type": "number"
+        }
+      },
+      "required": [
+        "cagr",
+        "volatility",
+        "max_drawdown",
+        "sharpe",
+        "sortino",
+        "total_return"
+      ],
+      "title": "Metrics",
+      "type": "object"
+    },
+    "RunResult": {
+      "additionalProperties": false,
+      "description": "백테스트 한 번. label은 base, cost_x2, simple, neighbor_00 같은 이름이다.",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "cost_multiplier": {
+          "default": 1.0,
+          "title": "Cost Multiplier",
+          "type": "number"
+        },
+        "strategy": {
+          "$ref": "#/$defs/Metrics"
+        },
+        "benchmark": {
+          "$ref": "#/$defs/Metrics"
+        },
+        "excess_cagr": {
+          "title": "Excess Cagr",
+          "type": "number"
+        },
+        "trades": {
+          "title": "Trades",
+          "type": "integer"
+        },
+        "years_with_trades": {
+          "title": "Years With Trades",
+          "type": "integer"
+        },
+        "turnover_per_year": {
+          "title": "Turnover Per Year",
+          "type": "number"
+        },
+        "average_positions": {
+          "title": "Average Positions",
+          "type": "number"
+        },
+        "cost_paid": {
+          "title": "Cost Paid",
+          "type": "number"
+        },
+        "skipped_halted": {
+          "title": "Skipped Halted",
+          "type": "integer"
+        },
+        "skipped_limit": {
+          "title": "Skipped Limit",
+          "type": "integer"
+        },
+        "delisted_exits": {
+          "title": "Delisted Exits",
+          "type": "integer"
+        },
+        "delisted_exits_while_halted": {
+          "title": "Delisted Exits While Halted",
+          "type": "integer"
+        },
+        "yearly": {
+          "additionalProperties": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Yearly",
+          "type": "object"
+        }
+      },
+      "required": [
+        "label",
+        "strategy",
+        "benchmark",
+        "excess_cagr",
+        "trades",
+        "years_with_trades",
+        "turnover_per_year",
+        "average_positions",
+        "cost_paid",
+        "skipped_halted",
+        "skipped_limit",
+        "delisted_exits",
+        "delisted_exits_while_halted",
+        "yearly"
+      ],
+      "title": "RunResult",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "result_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Result Version",
+      "type": "string"
+    },
+    "result_id": {
+      "title": "Result Id",
+      "type": "string"
+    },
+    "rule_hash": {
+      "title": "Rule Hash",
+      "type": "string"
+    },
+    "segment": {
+      "enum": [
+        "dev",
+        "confirm",
+        "sealed",
+        "synthetic"
+      ],
+      "title": "Segment",
+      "type": "string"
+    },
+    "start": {
+      "format": "date",
+      "title": "Start",
+      "type": "string"
+    },
+    "end": {
+      "format": "date",
+      "title": "End",
+      "type": "string"
+    },
+    "data_version": {
+      "title": "Data Version",
+      "type": "string"
+    },
+    "gates_version": {
+      "title": "Gates Version",
+      "type": "integer"
+    },
+    "costs_version": {
+      "title": "Costs Version",
+      "type": "integer"
+    },
+    "runs": {
+      "additionalProperties": {
+        "$ref": "#/$defs/RunResult"
+      },
+      "title": "Runs",
+      "type": "object"
+    },
+    "gates": {
+      "items": {
+        "$ref": "#/$defs/GateResult"
+      },
+      "title": "Gates",
+      "type": "array"
+    },
+    "trial_count": {
+      "title": "Trial Count",
+      "type": "integer"
+    },
+    "equity": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Equity",
+      "type": "array"
+    }
+  },
+  "required": [
+    "result_id",
+    "rule_hash",
+    "segment",
+    "start",
+    "end",
+    "data_version",
+    "gates_version",
+    "costs_version",
+    "runs",
+    "gates",
+    "trial_count",
+    "equity"
+  ],
+  "title": "BacktestResult",
+  "type": "object"
+}

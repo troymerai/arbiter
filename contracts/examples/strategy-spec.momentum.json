@@ -1,0 +1,33 @@
+{
+  "spec_version": "1",
+  "name": "12-1 모멘텀",
+  "family": "momentum",
+  "version": 1,
+  "source": "classic",
+  "original_text": "지난 1년 동안 많이 오른 주식을 사되, 최근 한 달 상승은 빼고 본다",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+    "type": "rank",
+    "by": {
+      "kind": "return",
+      "n": 230,
+      "skip": 20
+    },
+    "order": "high",
+    "top_n": 30,
+    "rebalance": "monthly",
+    "filters": []
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "최근 20거래일을 뺀 그 앞 230거래일의 수익률로 순위를 매긴다",
+    "매달 마지막 거래일에 위에서 30종목으로 바꾼다"
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+}

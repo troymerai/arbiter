@@ -1,0 +1,33 @@
+{
+  "spec_version": "1",
+  "name": "저변동성",
+  "family": "low_volatility",
+  "version": 1,
+  "source": "classic",
+  "original_text": "주가가 덜 출렁이는 주식만 모아서 들고 간다",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+    "type": "rank",
+    "by": {
+      "kind": "volatility",
+      "n": 250,
+      "skip": 0
+    },
+    "order": "low",
+    "top_n": 30,
+    "rebalance": "monthly",
+    "filters": []
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "출렁임은 최근 250거래일 일간 수익률의 표준편차다",
+    "매달 마지막 거래일에 가장 낮은 30종목으로 바꾼다"
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+}

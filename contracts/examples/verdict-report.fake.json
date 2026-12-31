@@ -1,0 +1,166 @@
+{
+ "report_version": "1",
+ "report_id": "vr-fake-0001",
+ "draft": true,
+ "verdict": "reject",
+ "headline": "판정 이유를 관문으로 설명한다",
+ "reasons": [
+  "비용을 빼면 연 -7.1%p 차이였다"
+ ],
+ "strongest_rebuttal": "한 장세에 기댄다는 반박",
+ "flip_conditions": [
+  "자료가 더 쌓인다"
+ ],
+ "spec": {
+  "spec_version": "1",
+  "name": "250일 신고가 돌파 (가짜 자료)",
+  "family": "new_high_breakout",
+  "version": 1,
+  "source": "classic",
+  "original_text": "신고가 뚫으면 사서 한 달 들고 가기",
+  "universe": {
+   "kind": "kr_stock_top_cap",
+   "count": 300,
+   "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+   "type": "event",
+   "entry": [
+    {
+     "left": {
+      "kind": "close",
+      "n": null,
+      "skip": 0
+     },
+     "op": ">",
+     "right": {
+      "kind": "highest_close",
+      "n": 250,
+      "skip": 0
+     }
+    }
+   ],
+   "hold_days": 20,
+   "exit": [],
+   "stop_loss": null,
+   "take_profit": null,
+   "max_positions": 20,
+   "priority": {
+    "kind": "trading_value",
+    "n": 20,
+    "skip": 0
+   }
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+   "신고가는 오늘을 뺀 직전 250거래일의 종가 기준이다",
+   "한 달은 20거래일이다",
+   "살 종목이 20개를 넘으면 최근 20일 평균 거래대금이 큰 것부터 산다"
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+ },
+ "result_ids": [
+  "bt-b16e61ea9b3e"
+ ],
+ "gates": [
+  {
+   "gate": "min_sample",
+   "outcome": "pass",
+   "value": 308.0,
+   "threshold": 100.0,
+   "detail": "매매 308건, 4개 연도에서 발생"
+  },
+  {
+   "gate": "after_cost",
+   "outcome": "reject",
+   "value": -0.08608621735769773,
+   "threshold": 0.0,
+   "detail": "연 초과 성과: 기본 비용 -7.08%, 비용 2배 -8.61%"
+  },
+  {
+   "gate": "deflated_sharpe",
+   "outcome": "reject",
+   "value": 0.21772019085247113,
+   "threshold": 0.95,
+   "detail": "같은 계열 시도 1번 반영"
+  },
+  {
+   "gate": "param_neighbors",
+   "outcome": "reject",
+   "value": 0.0,
+   "threshold": 0.7,
+   "detail": "이웃 6개 가운데 초과 성과가 플러스인 비율"
+  },
+  {
+   "gate": "simple_version",
+   "outcome": "hold",
+   "value": -0.07079183273643896,
+   "threshold": 0.0,
+   "detail": "추가 조건, 손절, 익절을 뺀 핵심 규칙의 연 초과 성과"
+  },
+  {
+   "gate": "best_year_out",
+   "outcome": "hold",
+   "value": -0.27210456130674815,
+   "threshold": 0.0,
+   "detail": "초과 성과가 가장 컸던 2025년을 뺀 나머지의 로그 초과 성과 합"
+  },
+  {
+   "gate": "rebuttals_resolved",
+   "outcome": "hold",
+   "value": 2.0,
+   "threshold": 0.0,
+   "detail": "풀리지 않은 반박 2개"
+  },
+  {
+   "gate": "sealed",
+   "outcome": "not_run",
+   "value": null,
+   "threshold": null,
+   "detail": "봉인 구간은 아직 열지 않았다"
+  }
+ ],
+ "rebuttals": [
+  {
+   "rebuttal_id": "b1",
+   "stage": "blind",
+   "weakness": "single_regime",
+   "claim": "오르는 장에서만 신호가 난다",
+   "predicted_symptom": "내린 달의 초과 성과가 마이너스",
+   "check": "regime_split",
+   "status": "confirmed",
+   "finding": "내린 달의 초과 성과는 +0.6%p였다"
+  },
+  {
+   "rebuttal_id": "b2",
+   "stage": "blind",
+   "weakness": "concentration",
+   "claim": "몇 종목에 몰린다",
+   "predicted_symptom": "상위 종목을 빼면 성과가 사라짐",
+   "check": null,
+   "status": "open",
+   "finding": "아직 알 수 없다"
+  }
+ ],
+ "trial_count": 1,
+ "cited_numbers": {
+  "confirm.base.excess_cagr": -0.07079183273643896
+ },
+ "data_note": "2020년 이후 자료로만 검증",
+ "versions": {
+  "code": "example",
+  "prompts": {
+   "design": "design.v1.md",
+   "blind_rebuttal": "blind_rebuttal.v1.md",
+   "informed_rebuttal": "informed_rebuttal.v1.md",
+   "verdict": "verdict.v1.md"
+  },
+  "model": "fake",
+  "data": "synthetic",
+  "gates": 1,
+  "segments": 1,
+  "costs": 1
+ }
+}

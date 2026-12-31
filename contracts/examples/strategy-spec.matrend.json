@@ -1,0 +1,63 @@
+{
+  "spec_version": "1",
+  "name": "20일·60일 이동평균 추세",
+  "family": "ma_trend",
+  "version": 1,
+  "source": "classic",
+  "original_text": "20일선이 60일선을 뚫고 올라가면 사고, 다시 내려오면 판다",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+    "type": "event",
+    "entry": [
+      {
+        "left": {
+          "kind": "sma",
+          "n": 20,
+          "skip": 0
+        },
+        "op": "cross_above",
+        "right": {
+          "kind": "sma",
+          "n": 60,
+          "skip": 0
+        }
+      }
+    ],
+    "hold_days": null,
+    "exit": [
+      {
+        "left": {
+          "kind": "sma",
+          "n": 20,
+          "skip": 0
+        },
+        "op": "<",
+        "right": {
+          "kind": "sma",
+          "n": 60,
+          "skip": 0
+        }
+      }
+    ],
+    "stop_loss": null,
+    "take_profit": null,
+    "max_positions": 20,
+    "priority": {
+      "kind": "trading_value",
+      "n": 20,
+      "skip": 0
+    }
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "두 이동평균은 종가로 계산한다",
+    "살 종목이 20개를 넘으면 최근 20일 평균 거래대금이 큰 것부터 산다"
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+}

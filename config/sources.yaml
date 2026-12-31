@@ -1,0 +1,18 @@
+# 자료 출처 주소. 주소의 판 번호가 바뀌면 여기만 고친다.
+# 출처: 금융위원회, 공공데이터포털 (공공누리 제1유형, 출처표시)
+data_go_kr:
+  base_url: https://apis.data.go.kr/1160100
+  first_date: "2020-01-02"
+  page_size: 5000
+  daily_call_limit: 9500        # 개발계정 하루 10,000번에서 여유를 뺀 값
+  datasets:
+    stock:  {path: GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3, min_rows: 2000}
+    etf:    {path: GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3, min_rows: 300}
+    index:  {path: GetMarketIndexInfoService_V3/getStockMarketIndex_V3, min_rows: 50}
+    listed: {path: GetKrxListedInfoService_V3/getItemInfo_V3, min_rows: 1500}
+ecos:
+  base_url: https://ecos.bok.or.kr/api
+  cd91: {stat: 817Y002, item: "010502000"}   # 시장금리(일별), CD(91일)
+kiwoom:
+  base_url: https://api.kiwoom.com
+  investor_flow: {path: /api/dostk/stkinfo, api_id: ka10059, pause_seconds: 0.3}

@@ -1,0 +1,14 @@
+# 판정 관문. 첫 백테스트를 돌리기 전에 고정했다 (2026-12-31, 개발 계획 5판).
+# 바꾸려면 이 파일을 고치지 말고 gates.v2.yaml을 새로 만든다.
+version: 1
+gates:
+  min_sample:     {min_trades: 100, min_years: 4, on_fail: hold}
+  after_cost:     {min_excess_cagr: 0.0, stress_cost_multiplier: 2.0, on_fail: reject}
+  deflated_sharpe: {min_probability: 0.95, on_fail: reject, on_fail_if_excess_positive: hold}
+  param_neighbors: {step: 0.2, min_share_positive: 0.7, on_fail: reject}
+  simple_version: {min_excess_cagr: 0.0, on_fail: hold}
+  best_year_out:  {min_excess: 0.0, on_fail: hold}
+  rebuttals_resolved: {max_open: 0, on_fail: hold}
+  sealed:         {min_excess_cagr: 0.0, on_fail: reject}
+# 표본이 모자라면 다른 관문 결과와 상관없이 판단 보류로 둔다 (기획서: "자료가 모자라면 판단 보류")
+precedence: [min_sample, reject, hold]

@@ -1,0 +1,33 @@
+{
+  "spec_version": "1",
+  "name": "1주 단기 반전",
+  "family": "short_term_reversal",
+  "version": 1,
+  "source": "classic",
+  "original_text": "지난주에 가장 많이 떨어진 주식을 사서 일주일 들고 간다",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+    "type": "rank",
+    "by": {
+      "kind": "return",
+      "n": 5,
+      "skip": 0
+    },
+    "order": "low",
+    "top_n": 30,
+    "rebalance": "weekly",
+    "filters": []
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "지난주는 최근 5거래일이다",
+    "매주 마지막 거래일에 가장 많이 내린 30종목으로 바꾼다"
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+}

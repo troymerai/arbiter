@@ -1,0 +1,653 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arbiter:verdict-report.v1.json",
+  "$defs": {
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "left": {
+          "$ref": "#/$defs/Factor"
+        },
+        "op": {
+          "enum": [
+            ">",
+            ">=",
+            "<",
+            "<=",
+            "cross_above",
+            "cross_below"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "right": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Factor"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Right"
+        }
+      },
+      "required": [
+        "left",
+        "op",
+        "right"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "EventRule": {
+      "additionalProperties": false,
+      "description": "조건을 만족한 날 들어가고, 정한 날수나 조건으로 나온다.",
+      "properties": {
+        "type": {
+          "const": "event",
+          "default": "event",
+          "title": "Type",
+          "type": "string"
+        },
+        "entry": {
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Entry",
+          "type": "array"
+        },
+        "hold_days": {
+          "anyOf": [
+            {
+              "maximum": 250,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hold Days"
+        },
+        "exit": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 3,
+          "title": "Exit",
+          "type": "array"
+        },
+        "stop_loss": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop Loss"
+        },
+        "take_profit": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 5,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Take Profit"
+        },
+        "max_positions": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Max Positions",
+          "type": "integer"
+        },
+        "priority": {
+          "$ref": "#/$defs/Factor",
+          "default": {
+            "kind": "trading_value",
+            "n": 20,
+            "skip": 0
+          }
+        }
+      },
+      "required": [
+        "entry"
+      ],
+      "title": "EventRule",
+      "type": "object"
+    },
+    "Factor": {
+      "additionalProperties": false,
+      "description": "그날 종가까지의 자료로만 계산되는 값. 목록에 없는 것은 '아직 검증할 수 없음'이다.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "close",
+            "sma",
+            "highest_close",
+            "lowest_close",
+            "return",
+            "volatility",
+            "volume_ratio",
+            "trading_value"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "n": {
+          "anyOf": [
+            {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "N"
+        },
+        "skip": {
+          "default": 0,
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Skip",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Factor",
+      "type": "object"
+    },
+    "GateOutcome": {
+      "enum": [
+        "pass",
+        "hold",
+        "reject",
+        "not_run"
+      ],
+      "title": "GateOutcome",
+      "type": "string"
+    },
+    "GateResult": {
+      "additionalProperties": false,
+      "properties": {
+        "gate": {
+          "title": "Gate",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/GateOutcome"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gate",
+        "outcome"
+      ],
+      "title": "GateResult",
+      "type": "object"
+    },
+    "RankRule": {
+      "additionalProperties": false,
+      "description": "정한 주기마다 순위를 매겨 위에서부터 담는다.",
+      "properties": {
+        "type": {
+          "const": "rank",
+          "default": "rank",
+          "title": "Type",
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/Factor"
+        },
+        "order": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "title": "Order",
+          "type": "string"
+        },
+        "top_n": {
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Top N",
+          "type": "integer"
+        },
+        "rebalance": {
+          "enum": [
+            "weekly",
+            "monthly"
+          ],
+          "title": "Rebalance",
+          "type": "string"
+        },
+        "filters": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 3,
+          "title": "Filters",
+          "type": "array"
+        }
+      },
+      "required": [
+        "by",
+        "order",
+        "top_n",
+        "rebalance"
+      ],
+      "title": "RankRule",
+      "type": "object"
+    },
+    "Rebuttal": {
+      "additionalProperties": false,
+      "properties": {
+        "rebuttal_id": {
+          "title": "Rebuttal Id",
+          "type": "string"
+        },
+        "stage": {
+          "enum": [
+            "blind",
+            "informed"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "weakness": {
+          "title": "Weakness",
+          "type": "string"
+        },
+        "claim": {
+          "title": "Claim",
+          "type": "string"
+        },
+        "predicted_symptom": {
+          "title": "Predicted Symptom",
+          "type": "string"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check"
+        },
+        "status": {
+          "enum": [
+            "refuted",
+            "confirmed",
+            "open"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "finding": {
+          "default": "",
+          "title": "Finding",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rebuttal_id",
+        "stage",
+        "weakness",
+        "claim",
+        "predicted_symptom",
+        "status"
+      ],
+      "title": "Rebuttal",
+      "type": "object"
+    },
+    "StrategySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "spec_version": {
+          "const": "1",
+          "default": "1",
+          "title": "Spec Version",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "family": {
+          "pattern": "^[a-z0-9_]{2,40}$",
+          "title": "Family",
+          "type": "string"
+        },
+        "version": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "source": {
+          "enum": [
+            "classic",
+            "human",
+            "explorer"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "original_text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Original Text",
+          "type": "string"
+        },
+        "universe": {
+          "$ref": "#/$defs/Universe",
+          "default": {
+            "kind": "kr_stock_top_cap",
+            "count": 300,
+            "reconstitution": "yearly_first_trading_day"
+          }
+        },
+        "rule": {
+          "discriminator": {
+            "mapping": {
+              "event": "#/$defs/EventRule",
+              "rank": "#/$defs/RankRule"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/EventRule"
+            },
+            {
+              "$ref": "#/$defs/RankRule"
+            }
+          ],
+          "title": "Rule"
+        },
+        "execution": {
+          "const": "next_open",
+          "default": "next_open",
+          "title": "Execution",
+          "type": "string"
+        },
+        "weighting": {
+          "const": "equal",
+          "default": "equal",
+          "title": "Weighting",
+          "type": "string"
+        },
+        "interpretations": {
+          "default": [],
+          "items": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "title": "Interpretations",
+          "type": "array"
+        },
+        "rule_fixed_on": {
+          "format": "date",
+          "title": "Rule Fixed On",
+          "type": "string"
+        },
+        "tuned_on_past_results": {
+          "title": "Tuned On Past Results",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "family",
+        "source",
+        "original_text",
+        "rule",
+        "rule_fixed_on",
+        "tuned_on_past_results"
+      ],
+      "title": "StrategySpec",
+      "type": "object"
+    },
+    "Universe": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "kr_stock_top_cap",
+          "enum": [
+            "kr_stock_top_cap",
+            "kr_etf"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "count": {
+          "default": 300,
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "reconstitution": {
+          "const": "yearly_first_trading_day",
+          "default": "yearly_first_trading_day",
+          "title": "Reconstitution",
+          "type": "string"
+        }
+      },
+      "title": "Universe",
+      "type": "object"
+    },
+    "Versions": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "prompts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Prompts",
+          "type": "object"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "data": {
+          "title": "Data",
+          "type": "string"
+        },
+        "gates": {
+          "title": "Gates",
+          "type": "integer"
+        },
+        "segments": {
+          "title": "Segments",
+          "type": "integer"
+        },
+        "costs": {
+          "title": "Costs",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code",
+        "prompts",
+        "model",
+        "data",
+        "gates",
+        "segments",
+        "costs"
+      ],
+      "title": "Versions",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "report_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Report Version",
+      "type": "string"
+    },
+    "report_id": {
+      "title": "Report Id",
+      "type": "string"
+    },
+    "draft": {
+      "title": "Draft",
+      "type": "boolean"
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "hold",
+        "reject"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "headline": {
+      "title": "Headline",
+      "type": "string"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "strongest_rebuttal": {
+      "title": "Strongest Rebuttal",
+      "type": "string"
+    },
+    "flip_conditions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Flip Conditions",
+      "type": "array"
+    },
+    "spec": {
+      "$ref": "#/$defs/StrategySpec"
+    },
+    "result_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Result Ids",
+      "type": "array"
+    },
+    "gates": {
+      "items": {
+        "$ref": "#/$defs/GateResult"
+      },
+      "title": "Gates",
+      "type": "array"
+    },
+    "rebuttals": {
+      "items": {
+        "$ref": "#/$defs/Rebuttal"
+      },
+      "title": "Rebuttals",
+      "type": "array"
+    },
+    "trial_count": {
+      "title": "Trial Count",
+      "type": "integer"
+    },
+    "cited_numbers": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "title": "Cited Numbers",
+      "type": "object"
+    },
+    "data_note": {
+      "default": "2020년 이후 자료로만 검증",
+      "title": "Data Note",
+      "type": "string"
+    },
+    "versions": {
+      "$ref": "#/$defs/Versions"
+    }
+  },
+  "required": [
+    "report_id",
+    "draft",
+    "verdict",
+    "headline",
+    "reasons",
+    "strongest_rebuttal",
+    "flip_conditions",
+    "spec",
+    "result_ids",
+    "gates",
+    "rebuttals",
+    "trial_count",
+    "cited_numbers",
+    "versions"
+  ],
+  "title": "VerdictReport",
+  "type": "object"
+}

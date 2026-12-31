@@ -1,0 +1,50 @@
+{
+  "spec_version": "1",
+  "name": "250일 신고가 돌파",
+  "family": "new_high_breakout",
+  "version": 1,
+  "source": "classic",
+  "original_text": "신고가 뚫으면 사서 한 달 들고 가기",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+    "type": "event",
+    "entry": [
+      {
+        "left": {
+          "kind": "close",
+          "n": null,
+          "skip": 0
+        },
+        "op": ">",
+        "right": {
+          "kind": "highest_close",
+          "n": 250,
+          "skip": 0
+        }
+      }
+    ],
+    "hold_days": 20,
+    "exit": [],
+    "stop_loss": null,
+    "take_profit": null,
+    "max_positions": 20,
+    "priority": {
+      "kind": "trading_value",
+      "n": 20,
+      "skip": 0
+    }
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "신고가는 오늘을 뺀 직전 250거래일의 종가 기준이다",
+    "한 달은 20거래일이다",
+    "살 종목이 20개를 넘으면 최근 20일 평균 거래대금이 큰 것부터 산다"
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+}
