@@ -1,6 +1,6 @@
 # 연습 12쌍을 마지막으로 잰 결과. arbiter-quality practice가 고쳐 쓴다. 손으로 고치지 않는다.
-measured_on: 2026-12-31
-agents: 42e1
+measured_on: 2027-01-01
+agents: '8334'
 model: qwen4-gsq-iq3xxs
 found: 12/12
 false_alarms: 0/12

@@ -1,0 +1,141 @@
+# 평소 말로 적은 전략 30개를 명세로 옮기는지 본다. s01~s10은 1차에서 쓰던 것이고 s11~s30을 2차에 더했다.
+# s11~s34의 문장과 정답은 AI(Claude)가 쓰고 다시 검토했다. 정답은 돌려 보기 전에 정했다.
+# s31~s34는 재무 값, 시장 전체의 값, 업종 ETF를 더하면서 넣었다. 2차의 기준(30개 중 27개)은 s01~s30으로 본다.
+# 수급 자료를 받으면서 s10의 정답을 "아직 검증할 수 없음"에서 규칙으로 바꾸고 s35~s40을 더했다(2027-01-01).
+# expect의 왼쪽은 규칙 안의 자리, 오른쪽은 맞는 값 또는 [최소, 최대]. unsupported는 "아직 검증할 수 없음"이 정답이다.
+# universe.kind와 universe.count는 고를 종목의 범위, asks: true는 되물어야 맞는 문장이다.
+version: 2
+items:
+  - id: s01
+    text: 20일 이동평균선이 60일 이동평균선을 위로 뚫고 올라가면 사고, 다시 아래로 내려가면 판다.
+    expect: {type: event, entry.0.left.kind: sma, entry.0.left.n: 20, entry.0.op: cross_above, entry.0.right.kind: sma,
+             entry.0.right.n: 60, exit.0.left.n: 20, exit.0.op: cross_below, exit.0.right.n: 60}
+  - id: s02
+    text: 52주 신고가를 종가로 넘긴 종목을 사서 한 달 들고 있다가 판다.
+    expect: {type: event, entry.0.left.kind: close, entry.0.right.kind: highest_close, entry.0.right.n: [240, 260],
+             hold_days: [19, 23]}
+  - id: s03
+    text: 한 달에 한 번, 지난 6개월 수익률이 가장 높은 20종목으로 갈아탄다.
+    expect: {type: rank, by.kind: return, by.n: [115, 130], by.skip: 0, order: high, top_n: 20, rebalance: monthly}
+  - id: s04
+    text: 매주 지난 5거래일 동안 가장 많이 떨어진 30종목을 똑같은 금액으로 산다. 다음 주에 다시 뽑는다.
+    expect: {type: rank, by.kind: return, by.n: 5, by.skip: 0, order: low, top_n: 30, rebalance: weekly}
+  - id: s05
+    text: 거래량이 20일 평균의 3배 넘게 터지면서 종가가 20일선 위에 있으면 사고, 10거래일 뒤에 판다.
+    expect: {type: event, entry.*.left.kind: volume_ratio, entry.*.right: 3, hold_days: 10}
+  - id: s06
+    text: 60일 변동성이 가장 낮은 50종목을 달마다 똑같이 나눠 담는다.
+    expect: {type: rank, by.kind: volatility, by.n: 60, order: low, top_n: 50, rebalance: monthly}
+  - id: s07
+    text: 5일선이 20일선 위로 올라오면 산다. 8퍼센트 빠지면 손절하고 20퍼센트 오르면 판다. 둘 다 아니면 40거래일 뒤에 판다.
+    expect: {type: event, entry.0.left.n: 5, entry.0.op: cross_above, entry.0.right.n: 20, stop_loss: 0.08,
+             take_profit: 0.2, hold_days: 40}
+  - id: s08
+    text: 최근 한 달은 빼고 그 앞 11개월 동안 가장 많이 오른 10종목을 매달 바꿔 담는다. 종가가 200일선 위에 있는 종목만 본다.
+    expect: {type: rank, by.kind: return, by.n: [215, 252], by.skip: [18, 23], order: high, top_n: 10,
+             rebalance: monthly, filters.0.left.kind: close, filters.0.right.kind: sma, filters.0.right.n: 200}
+  - id: s09
+    text: RSI가 30 아래로 내려가면 사고 70을 넘으면 판다.
+    expect: unsupported
+  - id: s10
+    text: 외국인이 3일 연속 순매수한 종목을 사서 2주 동안 들고 있는다.
+    expect: {type: event, entry.0.left.kind: foreign_days, entry.0.left.n: 3, entry.0.right: [2.5, 3], hold_days: [9, 11]}
+  - id: s11
+    text: 시가총액 상위 100종목 가운데 지난 3개월 수익률이 가장 좋은 10종목으로 매달 갈아탄다.
+    expect: {type: rank, universe.count: 100, by.kind: return, by.n: [58, 66], order: high, top_n: 10, rebalance: monthly}
+  - id: s12
+    text: ETF 중에서 최근 6개월 동안 가장 많이 오른 3개를 사고 한 달마다 바꾼다.
+    expect: {type: rank, universe.kind: kr_etf, by.kind: return, by.n: [115, 130], order: high, top_n: 3, rebalance: monthly}
+  - id: s13
+    text: 종가가 직전 20일의 최저 종가보다 낮아지면 사고, 5거래일 뒤에 판다.
+    expect: {type: event, entry.0.left.kind: close, entry.0.right.kind: lowest_close, entry.0.right.n: 20, hold_days: 5}
+  - id: s14
+    text: 주가가 60일선을 위로 뚫은 날 산다. 60일선 아래로 내려오면 판다.
+    expect: {type: event, entry.0.left.kind: close, entry.0.op: cross_above, entry.0.right.kind: sma, entry.0.right.n: 60,
+             exit.0.left.kind: close, exit.0.right.n: 60}
+  - id: s15
+    text: 최근 20일 평균 거래대금이 가장 큰 20종목을 매주 똑같은 금액으로 들고 간다.
+    expect: {type: rank, by.kind: trading_value, by.n: 20, order: high, top_n: 20, rebalance: weekly}
+  - id: s16
+    text: 최근 10거래일 동안 15% 넘게 빠진 종목을 산다. 10% 오르면 팔고, 20거래일이 지나도 안 오르면 그냥 판다.
+    expect: {type: event, entry.0.left.kind: return, entry.0.left.n: 10, entry.0.right: [-0.1501, -0.1499],
+             take_profit: 0.1, hold_days: 20}
+  - id: s17
+    text: 1년 수익률이 가장 높은 종목부터 15개를 달마다 담는다. 단, 최근 한 달 수익률이 마이너스인 종목만 본다.
+    expect: {type: rank, by.kind: return, by.n: [240, 252], order: high, top_n: 15, rebalance: monthly,
+             filters.0.left.kind: return, filters.0.left.n: [19, 23], filters.0.op: <, filters.0.right: 0}
+  - id: s18
+    text: 5분봉에서 거래량이 터지면 사고 장이 끝나기 전에 판다.
+    expect: unsupported
+  - id: s19
+    text: 좋은 뉴스가 나온 종목을 사서 일주일 뒤에 판다.
+    expect: unsupported
+  - id: s20
+    text: 공매도 잔고가 줄어드는 종목을 사서 한 달 들고 간다.
+    expect: unsupported
+  - id: s21
+    text: 50일선이 200일선을 위로 뚫으면 사고, 반대로 뚫고 내려오면 판다. 한 번에 10종목까지만 든다.
+    expect: {type: event, entry.0.left.n: 50, entry.0.op: cross_above, entry.0.right.n: 200, exit.0.left.n: 50,
+             exit.0.right.n: 200, max_positions: 10}
+  - id: s22
+    text: 250일 신고가에 사서, 산 뒤에 찍은 가장 높은 값보다 10% 내려오면 판다.
+    expect: unsupported
+  - id: s23
+    text: 거래량이 5일 평균의 2배를 넘고 그날 5% 이상 오른 종목을 사서 3거래일 뒤에 판다.
+    expect: {type: event, entry.*.left.kind: volume_ratio, entry.*.right: 2, entry.*.left.n: 5, hold_days: 3}
+  - id: s24
+    text: 최근 20일 변동성이 하루 2%보다 작은 종목 가운데 6개월 수익률이 높은 25종목을 매달 산다.
+    expect: {type: rank, by.kind: return, by.n: [115, 130], order: high, top_n: 25, rebalance: monthly,
+             filters.0.left.kind: volatility, filters.0.left.n: 20, filters.0.right: [0.0199, 0.0201]}
+  - id: s25
+    text: 많이 떨어진 주식을 사서 좀 오르면 판다.
+    expect: {asks: true}
+  - id: s26
+    text: 시총이 큰 200개 중에서 60일 변동성이 낮은 20개를 한 주마다 갈아탄다.
+    expect: {type: rank, universe.count: 200, by.kind: volatility, by.n: 60, order: low, top_n: 20, rebalance: weekly}
+  - id: s27
+    text: 종가가 120일선보다 위에 있으면서 20일선을 아래에서 위로 넘은 날 산다. 20일선 밑으로 내려가면 판다.
+    expect: {type: event, entry.*.op: cross_above, entry.*.right.n: 120, exit.0.left.kind: close, exit.0.right.n: 20}
+  - id: s28
+    text: 100일 신고가를 산다. 5% 손절, 15% 익절이고 아무리 길어도 60거래일까지만 들고 있는다.
+    expect: {type: event, entry.0.right.kind: highest_close, entry.0.right.n: 100, stop_loss: 0.05, take_profit: 0.15,
+             hold_days: 60}
+  - id: s29
+    text: 지난 한 달 동안 가장 많이 내린 30종목을 사고 한 달 뒤에 다시 뽑는다.
+    expect: {type: rank, by.kind: return, by.n: [19, 23], order: low, top_n: 30, rebalance: monthly}
+  - id: s30
+    text: SK하이닉스가 3% 넘게 오른 날 다음 날에 삼성전자를 산다.
+    expect: unsupported
+  - id: s31
+    text: PBR이 가장 낮은 30종목을 매달 똑같이 나눠 담는다.
+    expect: {type: rank, by.kind: book_to_price, order: high, top_n: 30, rebalance: monthly}
+  - id: s32
+    text: ROE가 가장 높은 20종목으로 달마다 갈아탄다. 최근 1년 순이익이 적자인 회사는 뺀다.
+    expect: {type: rank, by.kind: roe, order: high, top_n: 20, rebalance: monthly}
+  - id: s33
+    text: 업종 ETF 가운데 최근 3개월 동안 가장 많이 오른 2개를 매달 바꿔 담는다.
+    expect: {type: rank, universe.kind: kr_sector_etf, by.kind: return, by.n: [58, 66], order: high, top_n: 2,
+             rebalance: monthly}
+  - id: s34
+    text: 부채비율이 100% 아래인 회사 가운데 배당을 많이 주는 20종목을 매달 산다.
+    expect: unsupported
+  - id: s35
+    text: 주도업종에 속하면서 수급 빈집인 종목을 사서 두 달 뒤에 판다.
+    expect: {type: event, entry.*.left.kind: sector_strength, entry.*.right: [60, 90], hold_days: [38, 44]}
+  - id: s36
+    text: 최근 5일 동안 기관이 시가총액에 비해 가장 많이 순매수한 20종목을 매주 갈아탄다.
+    expect: {type: rank, by.kind: institution_buying, by.n: 5, order: high, top_n: 20, rebalance: weekly}
+  - id: s37
+    text: 수급 오실레이터가 0을 위로 뚫으면 사고 0 아래로 내려가면 판다.
+    expect: {type: event, entry.0.left.kind: supply_osc, entry.0.op: cross_above, entry.0.right: 0,
+             exit.0.left.kind: supply_osc, exit.0.right: 0}
+  - id: s38
+    text: 개인이 많이 판 종목을 사서 일주일 뒤에 판다.
+    expect: unsupported
+  - id: s39
+    text: 20일 신고가에 산다. 종가가 10일선 아래로 내려가거나 외국인이 3일 연속 순매도하면 판다.
+    expect: unsupported
+  - id: s40
+    text: 20일 신고가에 사서 10% 오르면 팔고 5% 내리면 손절한다.
+    expect: {type: event, entry.0.right.kind: highest_close, entry.0.right.n: 20, take_profit: 0.1, stop_loss: 0.05,
+             hold_days: [200, 250]}
