@@ -13,6 +13,21 @@ data_go_kr:
 ecos:
   base_url: https://ecos.bok.or.kr/api
   cd91: {stat: 817Y002, item: "010502000"}   # 시장금리(일별), CD(91일)
-kiwoom:
-  base_url: https://api.kiwoom.com
-  investor_flow: {path: /api/dostk/stkinfo, api_id: ka10059, pause_seconds: 0.3}
+# 출처: 한국투자증권 오픈API. 실전 계좌의 키를 쓰므로 시세 조회(quotations) 주소만 둔다. 원값은 공개하지 않는다
+kis:
+  base_url: https://openapi.koreainvestment.com:9443
+  paths:
+    investor_flow: /uapi/domestic-stock/v1/quotations/investor-trade-by-stock-daily
+    stock_info: /uapi/domestic-stock/v1/quotations/search-stock-info
+  last_date: "2025-12-31"       # 봉인 구간(2026년)의 수급은 받지 않는다
+  pause_seconds: 0.15           # 재 보니 1초에 두 번 안팎까지 받아 준다. 간격을 늘리면 덜 막히지만 두 배 가까이 걸렸다
+  retry_seconds: 0.3
+# 출처: 금융감독원 전자공시시스템(DART) 오픈API. 하루 20,000번까지 부를 수 있다
+dart:
+  base_url: https://opendart.fss.or.kr/api
+  first_date: "2020-01-02"      # 이날부터 낸 정기보고서
+  last_date: "2025-12-31"       # 봉인 구간(2026년)에 나온 공시는 받지 않는다
+  daily_call_limit: 19000
+  pause_seconds: 0.25
+  together: 4
+  max_mb: 4000                  # 한 번에 받는 양. 넘으면 멈춘다

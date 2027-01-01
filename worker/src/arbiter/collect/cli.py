@@ -19,11 +19,28 @@ def main() -> int:
     fill.add_argument("--start", type=dt.date.fromisoformat)
     fill.add_argument("--end", type=dt.date.fromisoformat)
     sub.add_parser("daily", help="매일 18시에 도는 수집")
+    sub.add_parser("dart", help="2020~2025년 정기보고서의 재무제표를 받는다. 멈췄다가 다시 돌리면 남은 것만 받는다")
+    sub.add_parser("flows", help="2020~2025년 외국인과 기관의 매매를 종목마다 받는다. 다시 돌리면 남은 것만 받는다")
     args = parser.parse_args()
     if args.cmd == "daily":
+        from arbiter.beats import beat
         from arbiter.collect.daily import run_daily
 
-        return run_daily()
+        code = run_daily()
+        beat("collect", "문제가 있습니다. 수집 기록을 보세요" if code else "", ok=not code)
+        return code
+    if args.cmd == "dart":
+        from arbiter.collect import dart
+
+        got = dart.run(dart.universe_stocks(), log=lambda m: print(m, flush=True))
+        print(json.dumps(got, ensure_ascii=False, indent=1))
+        return 1 if got["failed"] or got["stopped"] else 0
+    if args.cmd == "flows":
+        from arbiter.collect import kis
+
+        got = kis.run(kis.spans(), log=lambda m: print(m, flush=True))
+        print(json.dumps(got, ensure_ascii=False, indent=1))
+        return 1 if got["failed"] else 0
     first = dt.date.fromisoformat(load_config("sources.yaml")["data_go_kr"]["first_date"])
     report = backfill.run(args.start or first, args.end or dt.date.today() - dt.timedelta(1),
                           log=lambda m: print(m, flush=True))
