@@ -56,7 +56,7 @@ def test_without_a_passed_strategy_everything_is_the_index(made):
     line = made.index.filter(pl.col("date") <= END)["close"]
     base = made.index.filter(pl.col("date") < START)["close"][-1]
     assert page.metrics[0][1] == page.metrics[0][2] == f"{(line[-1] / base - 1) * 100:.1f}%"
-    assert {t.verdict_text for t in page.tracked} == {"판단 보류", "기각", "통과 (봉인 구간 확인 전)"} and set(tracks) == {1, 2, 3}
+    assert {t.verdict_text for t in page.tracked} == {"판단 보류", "기각", "통과 (최종 검증 전)"} and set(tracks) == {1, 2, 3}
 
 
 def test_track_numbers_are_the_engine_numbers(made, random_market):
@@ -78,7 +78,7 @@ def test_passed_strategies_join_and_members_stay_nameless(made):
     mine = judged(4, "lowvol", "pass", shared=False, joins=True)
     page, _ = made(judged(1, "momentum", "pass"), mine, judged(5, "momentum", "pass", shared=False, joins=False, top_n=9))
     text = page.model_dump_json()
-    assert {h.title for h in page.holdings} == {"코스피 지수", "전략1", "회원이 낸 전략"} and "전략4" not in text and "전략5" not in text
+    assert {h.title for h in page.holdings} == {"코스피 지수", "전략1", "회원 전략"} and "전략4" not in text and "전략5" not in text
     assert sum(float(h.mark.rstrip("%")) for h in page.holdings) == pytest.approx(100, abs=0.2)
     assert sum(float(p[3].rstrip("%")) for p in page.parts) == pytest.approx(100, abs=0.3)
 
@@ -92,7 +92,7 @@ def test_same_rule_from_two_people_counts_once(made):
 def test_few_member_strategies_are_left_out_of_the_groups(made):
     names = lambda *items: made(*items)[0].columns  # noqa: E731
     members = [judged(i, "momentum", "reject", shared=False, top_n=i) for i in (5, 6, 7)]
-    assert "기각된 전략 모음" not in names(*members[:2]) and "기각된 전략 모음" in names(*members)
+    assert "기각 전략 평균" not in names(*members[:2]) and "기각 전략 평균" in names(*members)
 
 
 def test_running_twice_gives_the_same_page_and_later_days_do_not_change_it(made, random_market):

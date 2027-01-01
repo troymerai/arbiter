@@ -13,12 +13,20 @@ from arbiter.contracts import FUNDAMENTAL, INVESTOR, BacktestResult, PageRow, Re
 from arbiter.engine.checks import CATALOG
 from arbiter.rule_text import describe
 from arbiter.settings import REPO
+from arbiter.wording import say_all
 
 OUTCOME = {"pass": ("good", "넘음"), "hold": ("warn", "보류"), "reject": ("bad", "기각"), "not_run": ("none", "아직 안 함")}
 STATUS = {"refuted": "good", "confirmed": "bad", "open": "warn"}
 STAGE = {"blind": "결과를 보기 전에 나온 반박", "informed": "결과를 본 뒤에 나온 반박"}
 METRIC = [("cagr", "연수익률"), ("volatility", "변동성"), ("max_drawdown", "최대 낙폭"), ("sharpe", "샤프 비율"),
           ("sortino", "소르티노 비율")]
+VERDICT = {"pass": "통과", "hold": "보류", "reject": "기각"}
+_SVG = ('<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" '
+        'aria-hidden="true">')
+ICON = {k: f"{_SVG}{shape}</svg>" for k, shape in {
+    "good": '<circle cx="9" cy="9" r="8" fill="currentColor"/><path d="M5 9.3l2.7 2.6L13 6.5" stroke="var(--bg)"/>',
+    "bad": '<circle cx="9" cy="9" r="8"/><path d="M6.3 6.3l5.4 5.4M11.7 6.3l-5.4 5.4"/>',
+    "warn": '<circle cx="9" cy="9" r="8"/><path d="M9 5v4.6M9 12v1.5"/>', "none": '<path d="M5 9h8"/>'}.items()}
 PATH = ("더 잃었다고 쳤는데 성과가 좋아진 것은 남은 현금이 달라져 그 뒤에 산 종목이 바뀌었기 때문이다. "
         "이 규칙의 성과는 매매 하나로도 이만큼 움직인다.")
 
@@ -81,49 +89,68 @@ def make_page(report: VerdictReport, result: BacktestResult | dict, checks: dict
         equity=[(d, round(a, 5), round(b, 5)) for d, a, b in result.equity])
 
 
+SAID = {"headline", "facts", "reasons", "gates", "strongest_rebuttal", "rebuttals", "checks", "flip_intro",
+        "flip_conditions", "rule", "interpretations"}  # 이름과 적은 글은 쓴 그대로 둔다
+
+
 # ---------------------------------------------------------------- 파일로 보내는 한 장짜리 HTML
 
 STATIC = REPO / "web" / "src" / "main" / "resources" / "static"
 
 
 def _list(items: list[str]) -> str:
-    return "<ul>" + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>" if items else ""
-
-
-def _table(head: tuple[str, ...], rows: list) -> str:
-    top = "".join(f"<th>{h}</th>" for h in head)
-    body = "".join("<tr>" + "".join(f"<td>{e(v)}</td>" for v in r) + "</tr>" for r in rows)
-    return f'<table class="numbers"><thead><tr>{top}</tr></thead><tbody>{body}</tbody></table>'
+    return '<ul class="rows text">' + "".join(f"<li>{e(x)}</li>" for x in items) + "</ul>" if items else ""
 
 
 def _rows(rows: list[PageRow]) -> str:
-    return '<ul class="rows">' + "".join(
-        f'<li><span class="mark {r.state}">{e(r.mark)}</span><div><b>{e(r.title)}</b>'
-        + (f"<p>{e(r.text)}</p>" if r.text else "") + (f"<small>{e(r.note)}</small>" if r.note else "") + "</div></li>"
-        for r in rows) + "</ul>"
+    return '<ul class="rows gate">' + "".join(
+        f'<li class="{r.state}">{ICON[r.state]}<b>{e(r.title)}</b><span class="v">{e(r.mark)}</span>'
+        + "".join(f"<small>{e(x)}</small>" for x in (r.text, r.note) if x) + "</li>" for r in rows) + "</ul>"
+
+
+def _rule(lines: list[str]) -> str:
+    return '<dl class="rows rule">' + "".join(
+        f"<div><dt>{e(k if said else '')}</dt><dd>{e(said or k)}</dd></div>"
+        for k, _, said in (x.partition(": ") for x in lines)) + "</dl>"
 
 
 def render(p: ReportPage, failures: list[str] = ()) -> str:
+    """파일 하나로 보는 보고서. 웹의 판결 화면과 같은 모양이고, 글꼴은 컴퓨터에 있는 것을 쓴다."""
+    p = ReportPage.model_validate(p.model_dump() | say_all(p.model_dump(include=SAID)))
     css, script = ((STATIC / name).read_text(encoding="utf-8") if (STATIC / name).exists() else ""
                    for name in ("app.css", "report.js"))
     equity = e(json.dumps(p.model_dump(mode="json")["equity"]))
-    draft = " <small>초안</small>" if p.draft else ""
-    note = f"<h2>실행 중 기록된 문제</h2>{_list(list(failures))}" if failures else ""
+    figures = "".join(f"<div><dt>{e(name)}</dt><dd>{e(ours)}<small>벤치마크 {e(base)}</small></dd></div>"
+                      for name, ours, base in p.metrics)
+    years = "".join("<tr>" + "".join(f"<td>{e(v)}</td>" for v in row) + "</tr>" for row in p.years)
+    meant = f"<h3>전략 해석 내용</h3>{_list(p.interpretations)}" if p.interpretations else ""
+    quote = f'<blockquote class="quote">{e(p.strongest_rebuttal)}</blockquote>' if p.strongest_rebuttal else ""
+    intro = f'<p class="sub">{e(p.flip_intro)}</p>' if p.flip_intro else ""
+    notes = f"<section><h2>실행 중 발생한 오류</h2>{_list(list(failures))}</section>" if failures else ""
     return f"""<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(p.name)} 판결 보고서</title>
-<style>{css}</style></head><body><main class="report">
-<h1>{e(p.name)}</h1>
-<p class="verdict"><span class="mark big {p.verdict}">{e(p.verdict_text)}</span>{draft}</p>
-<p class="lead">{e(p.headline)}</p><p class="facts">{e(". ".join(p.facts))}.</p>
-<h2>왜 이런 판정이 나왔나</h2>{_list(p.reasons)}
-<h2>누적 수익 (비용을 뺀 값)</h2><figure class="chart" data-equity="{equity}"></figure>
-<h2>성과</h2>{_table(("지표", "전략", "비교 기준"), p.metrics)}{_table(("연도", "전략", "비교 기준", "차이"), p.years)}
-<h2>관문</h2>{_rows(p.gates)}
-<h2>가장 강한 반박</h2><p>{e(p.strongest_rebuttal)}</p>{_rows(p.rebuttals) if p.rebuttals else "<p>나온 반박이 없다.</p>"}
-<h2>더 돌린 검사</h2>{_rows(p.checks)}
-<h2>판정이 뒤집힐 수 있는 조건</h2>{f"<p>{e(p.flip_intro)}</p>" if p.flip_intro else ""}{_list(p.flip_conditions)}
-<h2>검증한 규칙</h2><blockquote>{e(p.original_text)}</blockquote>{_list(p.rule)}
-{"<h3>해석한 부분</h3>" + _list(p.interpretations) if p.interpretations else ""}
-<h2>알아 둘 점</h2>{_list(p.cautions)}{note}<p class="facts">{e(p.sources)}</p>
-</main><script>{script}</script></body></html>
+<style>{css}</style></head><body>
+<header><div class="w"><span class="logo">ARBITER</span></div></header>
+<main><div class="band"><div class="w">
+<div class="vd"><strong>{VERDICT[p.verdict]}</strong><div><h1>{e(p.name)}</h1><p>{e(p.headline)}</p></div></div>
+<dl class="figs">{figures}</dl>
+<div class="key"><span>{e(p.name)}</span><span>벤치마크 (같은 종목군 동일 비중)</span></div>
+<div class="chart" data-equity="{equity}"></div>
+<p class="soon">{e(". ".join(p.facts))}.{" 잠정 판결." if p.draft else ""}</p>
+</div></div><div class="w">
+<div class="two"><section><h2>심사 기준</h2>{_rows(p.gates)}</section>
+<section><h2>규칙</h2><blockquote class="quote">“{e(p.original_text)}”</blockquote>{_rule(p.rule)}{meant}</section></div>
+<section><h2>판정 근거</h2>{_list(p.reasons)}</section>
+<section><h2>반박</h2>{quote}{_rows(p.rebuttals) if p.rebuttals else '<p class="sub">제기된 반박이 없습니다.</p>'}</section>
+<div class="two"><section><h2>연도별 초과수익</h2>
+<div class="bars" data-kind="gap" data-table="years" data-title="연도별 초과수익"></div>
+<table id="years"><thead><tr><th>연도</th><th>전략</th><th>벤치마크</th><th>차이</th></tr></thead>
+<tbody>{years}</tbody></table></section>
+<section><h2>판정 변경 조건</h2>{intro}{_list(p.flip_conditions)}</section></div>
+<section><h2>추가 검사</h2>{_rows(p.checks)}</section>{notes}
+</div></main>
+<footer><div class="w">
+<span>과거 성과는 앞으로의 수익을 보장하지 않습니다. 매매를 권하지 않습니다.</span>
+<span>데이터 금융위원회, 한국은행, DART, 한국투자증권</span></div>
+</footer><script>{script}</script></body></html>
 """

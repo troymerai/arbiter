@@ -78,7 +78,7 @@ def test_job_goes_from_queue_to_both_ledgers(web, owner, random_market, tmp_path
     assert row[0] == "momentum" and row[2] is True and row[3]
     page, stage = web.execute("SELECT l.page, q.stage FROM verdict_ledger l JOIN verify_queue q ON q.id = l.queue_id "
                               "WHERE q.id = %s", (job,)).fetchone()
-    assert page["headline"] == row[3] and page["equity"] and stage == "보고서를 쓰는 중"
+    assert page["headline"] == row[3] and page["equity"] and stage == "보고서 작성 중"
     assert web.execute("SELECT count(*) FROM trial_ledger WHERE rule_hash = %s", (row[4],)).fetchone()[0] == 1
 
     again = submit(web, raw | {"name": "이름만 바꾼 규칙", "original_text": "말도 바꿨다"})

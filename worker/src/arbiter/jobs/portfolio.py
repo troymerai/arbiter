@@ -2,7 +2,7 @@
 
 - 숫자는 engine이 계산한다. 여기서는 모으고, 글자로 바꾸고, 저장한다.
 - 같은 날을 다시 돌리면 같은 값으로 덮어쓴다.
-- 회원이 낸 전략은 이름을 싣지 않고, 묶음의 평균에도 세 개가 넘을 때만 넣는다.
+- 회원 전략은 이름을 싣지 않고, 묶음의 평균에도 세 개가 넘을 때만 넣는다.
 """
 
 from __future__ import annotations
@@ -37,8 +37,7 @@ from arbiter.settings import load_config
 
 INDEX_KO = "코스피"
 FEW = 3  # 회원 전략이 이보다 적으면 묶음에 넣지 않는다. 누구 것인지 짐작할 수 있기 때문이다
-REPLAY_NOTE = ("{year}년을 다시 돌려 본 연습이다. 판결할 때 이미 본 기간이라 성과의 증거가 아니다. "
-               "계산과 화면을 확인하는 데만 쓴다.")
+REPLAY_NOTE = "{year}년 시세로 계산한 시뮬레이션입니다. 심사에 이미 사용한 기간이므로 실제 운용 성과가 아닙니다."
 CAUTIONS = ["실제 돈으로 사고팔지 않는 모의 계산이다. 매매를 권하지 않는다.",
             "과거 성과는 앞으로의 수익을 보장하지 않는다. 몇 달 치 성과로는 전략이 좋은지 나쁜지 말할 수 없다.",
             "주식의 현금 배당은 넣지 않았다. 시장지수도 배당을 뺀 값이다."]
@@ -122,7 +121,7 @@ def metric_table(lines: list[np.ndarray], dates: list[dt.date], rf: np.ndarray, 
     """줄마다 지표 이름과 각 선의 값. 1년이 안 되면 연수익률로 바꾸지 않고 그 기간의 수익률만 적는다."""
     days = len(dates) - 1
     got = [metrics.compute(x, rf, dates[0], dates[-1]) for x in lines]
-    early = " (1년이 안 돼 아직 판단하기 이르다)" if days < cfg["early_days"] else ""
+    early = " (기간이 1년 미만이라 참고용입니다)" if days < cfg["early_days"] else ""
     rows = [["수익률", *(pct(m.total_return) for m in got)]]
     if days >= cfg["early_days"]:
         rows.append(["연수익률", *(pct(m.cagr) for m in got)])
@@ -159,7 +158,7 @@ def next_review(day: dt.date, months: list[int]) -> dt.date:
 
 
 def verdict_text(j: Judged) -> str:
-    return VERDICT_KO[j.verdict] + (" (봉인 구간 확인 전)" if j.verdict == "pass" and j.draft else "")
+    return VERDICT_KO[j.verdict] + (" (최종 검증 전)" if j.verdict == "pass" and j.draft else "")
 
 
 def track_page(t: Tracked, dates: list[dt.date], index: np.ndarray, rf: np.ndarray, names: dict[str, str], kind: str,
@@ -176,13 +175,13 @@ def track_page(t: Tracked, dates: list[dt.date], index: np.ndarray, rf: np.ndarr
         drawdown=drawdowns(dates, t.values, t.benchmark),
         holdings=[Holding(code=t.panel.codes[i], name=names.get(t.panel.codes[i], t.panel.codes[i]),
                           weight=pct(amount[i] / run.equity[-1])) for i in order],
-        signal_text="확정 신호. 다음 거래일 시가에 바뀐다." if run.firm else
-        "임시 신호. 지금 순위로 다시 고른다면 이렇게 바뀐다. 정해진 날이 오기 전에는 달라질 수 있다.",
+        signal_text="확정 신호입니다. 다음 거래일 시가에 반영됩니다." if run.firm else
+        "현재 순위 기준 예상이며, 교체일 전까지 달라질 수 있습니다.",
         joining=call(run.joining), leaving=call(run.leaving), next_review=next_review(dates[-1], cfg["review_months"]))
 
 
-WHY = {"add": "통과해서 담았다", "drawdown": "백테스트 최대 낙폭의 1.5배를 넘게 잃어 뺐다",
-       "review": "다시 심사해서 관문을 넘지 못해 뺐다"}
+WHY = {"add": "심사 통과로 편입", "drawdown": "낙폭 한도 초과로 제외",
+       "review": "재심사 미통과로 제외"}
 
 
 def portfolio_page(tracked: list[Tracked], dates: list[dt.date], index: np.ndarray, everyone: np.ndarray, rf: np.ndarray,
@@ -192,7 +191,7 @@ def portfolio_page(tracked: list[Tracked], dates: list[dt.date], index: np.ndarr
         once.setdefault(t.judged.spec.rule_hash(), t)
     alone = list(once.values())
     passed = [t for t in alone if t.judged.spans and (t.judged.shared or t.judged.joins)]
-    label = {str(t.judged.strategy_id): t.judged.name if t.judged.shared else "회원이 낸 전략" for t in passed} | {
+    label = {str(t.judged.strategy_id): t.judged.name if t.judged.shared else "회원 전략" for t in passed} | {
         BASE: f"{INDEX_KO} 지수"}
     book = run_portfolio(dates, index, [Sleeve(str(t.judged.strategy_id), t.values, t.judged.worst, t.judged.spans)
                                         for t in passed], Costs.load(), cfg)
@@ -203,15 +202,15 @@ def portfolio_page(tracked: list[Tracked], dates: list[dt.date], index: np.ndarr
         return average([t.values for t in mine if t.judged.shared or len(members) >= FEW])
 
     lines = {"포트폴리오": book.values, INDEX_KO: index, "같은 종목군 평균": everyone}
-    lines |= {k: v for k, v in (("보류된 전략 모음", group("hold")), ("기각된 전략 모음", group("reject"))) if v is not None}
+    lines |= {k: v for k, v in (("보류 전략 평균", group("hold")), ("기각 전략 평균", group("reject"))) if v is not None}
     now, parts = book.weights[-1], risk_shares(book)
     moves = [np.diff(v) / v[:-1] for v in lines.values()]
-    rest = "통과한 전략이 없어 모두 시장지수에 둔다." if len(now) == 1 else "통과한 전략에 쓰고 남은 몫이다."
-    held = [PageRow(title=label[k], state="none", mark=pct(w), text=rest if k == BASE else "관문을 모두 넘은 전략이다.")
+    rest = "편입 전략이 없어 전액 지수에 투자" if len(now) == 1 else "전략에 배분하고 남은 비중"
+    held = [PageRow(title=label[k], state="none", mark=pct(w), text=rest if k == BASE else "심사 기준을 모두 충족")
             for k, w in sorted(now.items(), key=lambda x: -x[1])]
     return PortfolioPage(
         kind=kind, note=note, started=dates[1], as_of=dates[-1], holdings=held,
-        changes=[f"{d} {label[k]}: {WHY[why]}." for d, k, why in reversed(book.changes)][:20],
+        changes=[f"{d} {label[k]}: {WHY[why]}" for d, k, why in reversed(book.changes)][:20],
         columns=list(lines), metrics=metric_table(list(lines.values()), dates, rf, cfg),
         years=by_period(list(lines.values())[:2], dates, "%Y"), months=by_period(list(lines.values())[:2], dates, "%Y-%m"),
         equity=curve(dates, book.values, index), drawdown=drawdowns(dates, book.values, index),
@@ -223,13 +222,13 @@ def portfolio_page(tracked: list[Tracked], dates: list[dt.date], index: np.ndarr
                           text=f"수익률 {pct(t.values[-1] - 1)}, 같은 종목군 평균 {pct(t.benchmark[-1] - 1)}")
                  for t in tracked if t.judged.shared],
         next_review=next_review(dates[-1], cfg["review_months"]),
-        rules=[f"관문을 모두 넘은 전략만 담는다. 똑같이 나누되 하나에 {cfg['cap']:.0%}까지 넣는다.",
-               f"남는 몫과, 통과한 전략이 없을 때는 {INDEX_KO} 지수에 둔다.",
-               "매주 마지막 거래일에 정하고 다음 거래일 종가에 바꾼다. 옮긴 금액마다 비용을 뺀다.",
-               f"담은 뒤 잃은 폭이 백테스트 최대 낙폭의 {cfg['exit_drawdown']}배를 넘으면 뺀다.",
-               "1월, 4월, 7월, 10월의 첫 거래일에 모든 전략을 다시 심사한다."],
+        rules=[f"심사 기준을 모두 충족한 전략만 동일 비중으로 편입합니다. 전략별 한도는 {cfg['cap']:.0%}입니다.",
+               f"남은 비중은 {INDEX_KO} 지수에 투자합니다.",
+               "매주 마지막 거래일에 비중을 결정하고 다음 거래일 종가에 반영합니다. 거래 비용을 차감합니다.",
+               f"편입 후 낙폭이 백테스트 최대 낙폭의 {cfg['exit_drawdown']}배를 넘으면 제외합니다.",
+               "매 분기 첫 거래일에 모든 전략을 재심사합니다."],
         cautions=CAUTIONS,
-        sources=f"시세와 지수 출처는 금융위원회와 공공데이터포털, 금리 출처는 한국은행이다. 자료 {version}.")
+        sources=f"시세, 지수: 금융위원회, 공공데이터포털. 금리: 한국은행. 데이터 {version}.")
 
 
 def build(judged: list[Judged], start: dt.date, end: dt.date, kind: str, note: str, load=load_clean, index_of=load_index,

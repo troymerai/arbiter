@@ -27,7 +27,7 @@ def main() -> int:
         from arbiter.collect.daily import run_daily
 
         code = run_daily()
-        beat("collect", "문제가 있습니다. 수집 기록을 보세요" if code else "", ok=not code)
+        beat("collect", "오류가 있습니다. 수집 기록을 확인하세요" if code else "", ok=not code)
         return code
     if args.cmd == "dart":
         from arbiter.collect import dart

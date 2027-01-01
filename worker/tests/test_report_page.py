@@ -28,7 +28,7 @@ def test_page_escapes_model_text(made):
     report["headline"] = "<script>alert(1)</script>"
     html = render(make_page(VerdictReport.model_validate(report), result, {}), ["<b>x</b>"])
     assert "<script>alert" not in html and "&lt;b&gt;x" in html
-    assert "봉인 구간(2026년)은 아직 열지 않았다" in html
+    assert "최종 검증 기간(2026년)은 아직 확인하지 않음" in html and "봉인" not in html and "관문" not in html
 
 
 def test_page_shows_the_calculated_numbers(made):

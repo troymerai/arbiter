@@ -33,9 +33,9 @@ STALE_MINUTES = 5
 MAX_ATTEMPTS = 3
 STANDARDS = {"gates": "gates.v1.yaml", "segments": "segments.v1.yaml", "costs": "costs.kr.yaml"}
 OWN_WORDS = ("name", "original_text", "interpretations", "rule", "equity")
-STAGE_KO = {"design": "검증 방법을 고르는 중", "blind_rebuttal": "결과를 보지 않고 약점을 찾는 중",
-            "backtest": "과거 시세로 계산하는 중", "informed_rebuttal": "결과를 보고 다시 따지는 중",
-            "extra_checks": "추가 검사를 돌리는 중", "verdict": "보고서를 쓰는 중"}
+STAGE_KO = {"design": "검증 항목 선정 중", "blind_rebuttal": "백테스트 전 약점 검토 중",
+            "backtest": "백테스트 실행 중", "informed_rebuttal": "백테스트 결과 검토 중",
+            "extra_checks": "추가 검사 실행 중", "verdict": "보고서 작성 중"}
 
 CLAIM = f"""
 UPDATE verify_queue SET status = 'running', worker = %(worker)s, heartbeat_at = now(), started_at = now(),
@@ -80,7 +80,7 @@ class Queue:
                 while not stop.wait(BEAT_SECONDS):
                     conn.execute("UPDATE verify_queue SET heartbeat_at = now() WHERE id = %s AND worker = %s",
                                  (job, self.worker))
-                    self.alive("검증하는 중", conn)
+                    self.alive("검증 중", conn)
 
         thread = threading.Thread(target=keep, daemon=True)
         thread.start()
@@ -197,7 +197,7 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
     waiting = f"SELECT (SELECT count(*) FROM verify_queue WHERE {WAITING}) + (SELECT count(*) FROM drafts WHERE {WAITING})"
     try:
         while True:
-            queue.alive("일감을 기다리는 중")
+            queue.alive("대기 중")
             if not queue.conn.execute(waiting).fetchone()[0]:
                 time.sleep(idle_seconds)
                 continue
@@ -214,7 +214,7 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
                         return propose(interpret(llm, text, answers, Trace(run_id)), text, answers, ledger)
 
                     while time.monotonic() - last < stay_seconds:
-                        queue.alive("일감을 기다리는 중")
+                        queue.alive("대기 중")
                         state = draft_once(queue, make) or work_once(queue, verify, notify)
                         if state:
                             print(json.dumps({"state": state}, ensure_ascii=False), flush=True)
@@ -223,7 +223,7 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
                             time.sleep(idle_seconds)
             except GpuBusy as exc:  # 일감은 그대로 두고 GPU가 빌 때까지 기다린다
                 print(exc, flush=True)
-                queue.alive("GPU가 비기를 기다리는 중")
+                queue.alive("GPU 대기 중")
                 time.sleep(60)
     except KeyboardInterrupt:
         return 0
