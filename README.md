@@ -4,7 +4,7 @@
 
 [English](README.en.md)
 
-<!-- 시연 영상 자리: GitHub에 올려 생긴 https://github.com/user-attachments/assets/... 주소로 이 줄을 바꾸세요. 앞뒤로 빈 줄이 있어야 재생기가 나옵니다. -->
+https://github.com/user-attachments/assets/7c712f5a-120b-4d39-82a8-8a9af3e9ec0f
 
 <a href="docs/images/strategy.png"><img src="docs/images/strategy.png" width="49%" alt="말로 적은 이동평균 전략을 어떤 상품 중에서, 언제 사고 언제 파는지로 옮겨 보여 주고, 맡기기 전에 두 가지를 묻는 화면"></a>
 <a href="docs/images/report.png"><img src="docs/images/report.png" width="49%" alt="12-1 모멘텀 전략을 보류로 판정한 보고서. 평균보다 많이 벌었지만 운이었을 수 있다는 결론, 100만 원으로 시작했을 때의 그래프, 보류한 이유 세 가지가 차례로 보인다"></a>

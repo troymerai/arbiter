@@ -4,7 +4,7 @@ ARBITER is a web service that takes an investment strategy, picked step by step 
 
 [한국어](README.md)
 
-<!-- Demo video goes here: replace this line with the https://github.com/user-attachments/assets/... address. Keep a blank line above and below. -->
+https://github.com/user-attachments/assets/7c712f5a-120b-4d39-82a8-8a9af3e9ec0f
 
 <a href="docs/images/strategy.png"><img src="docs/images/strategy.png" width="49%" alt="A moving-average strategy written in plain Korean, turned into what to pick from, when to buy and when to sell, with two questions to answer before submitting"></a>
 <a href="docs/images/report.png"><img src="docs/images/report.png" width="49%" alt="Report that puts the 12-1 momentum strategy on hold: it beat the average but may have been luck, followed by a growth chart and three reasons"></a>
