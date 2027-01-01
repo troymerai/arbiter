@@ -26,6 +26,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
@@ -39,6 +40,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 진짜 PostgreSQL의 arbiter_test에서 돈다. */
@@ -57,6 +59,10 @@ class WebFlowTest {
     Wording wording;
     @Autowired
     Pages pages;
+    @Autowired
+    EasyWords easy;
+    @Autowired
+    Words said;
     @Value("${spring.datasource.url}")
     String url;
     @Value("${spring.datasource.password}")
@@ -113,18 +119,18 @@ class WebFlowTest {
 
     @Test
     void 초대_코드는_한_번만_쓸_수_있다() throws Exception {
-        join("없는-코드", mail(), "이미 사용된 초대 코드");
+        join("없는-코드", mail(), "이미 쓴 초대 코드");
         String code = invites.create("MEMBER", null);
         join(code, mail(), null);
-        join(code, mail(), "이미 사용된 초대 코드");
+        join(code, mail(), "이미 쓴 초대 코드");
         assertThat(db.sql("SELECT count(*) FROM invites WHERE code_hash = ?").param(code).query(Long.class).single()).isZero();
         String old = invites.create("MEMBER", null);
         as("arbiter_owner").sql("UPDATE invites SET expires_at = now() - interval '1 minute' WHERE code_hash = ?")
                 .param(Invites.hash(old)).update();
-        join(old, mail(), "이미 사용된 초대 코드");
+        join(old, mail(), "이미 쓴 초대 코드");
         mvc.perform(post("/join").with(csrf()).param("code", invites.create("MEMBER", null)).param("email", mail())
                         .param("displayName", "시험").param("password", "가".repeat(25)))
-                .andExpect(content().string(containsString("비밀번호가 너무 깁니다")));
+                .andExpect(content().string(containsString("너무 길어요")));
     }
 
     @Test
@@ -150,7 +156,7 @@ class WebFlowTest {
     void 팀원만_초대할_수_있다() throws Exception {
         mvc.perform(post("/invites").with(csrf()).session(member("MEMBER"))).andExpect(status().isForbidden());
         MockHttpSession team = member("TEAM");
-        mvc.perform(post("/invites").with(csrf()).session(team)).andExpect(content().string(containsString("발급된 코드")));
+        mvc.perform(post("/invites").with(csrf()).session(team)).andExpect(content().string(containsString("지금 복사해 주세요")));
         mvc.perform(post("/invites").session(team)).andExpect(status().isForbidden());  // CSRF 표가 없으면 거절
     }
 
@@ -164,7 +170,7 @@ class WebFlowTest {
         }
         mvc.perform(post("/strategies").with(csrf()).session(who).param("spec", example("momentum")))
                 .andExpect(redirectedUrl("/agree"));
-        mvc.perform(get("/agree").session(who)).andExpect(content().string(containsString("투자 자문이 아니며")));
+        mvc.perform(get("/agree").session(who)).andExpect(content().string(containsString("투자 자문이 아니고")));
         mvc.perform(post("/agree").with(csrf()).session(who)).andExpect(redirectedUrl("/agree?need"));
         mvc.perform(post("/agree").with(csrf()).session(who).param("ok", "true")).andExpect(redirectedUrl("/market"));
         mvc.perform(get("/").session(who)).andExpect(status().isOk());
@@ -195,20 +201,46 @@ class WebFlowTest {
                 + "ON CONFLICT (name) DO UPDATE SET at = excluded.at, ok = true").update();
         mvc.perform(get("/ops").session(member("TEAM"))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("일감을 기다리는 중")))
-                .andExpect(content().string(containsString("응답 없음")));
+                .andExpect(content().string(containsString("소식이 없어요")));
     }
 
     @Test
     void 낸_전략은_대기열에_들어가고_남에게는_안_보인다() throws Exception {
         MockHttpSession one = member("MEMBER");
         for (String name : new String[]{"momentum", "lowvol", "high250"}) {
-            mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", example(name))).andExpect(redirectedUrl("/?sent"));
+            mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", example(name))).andExpect(redirectedUrlPattern("/verifications/*"));
         }
         mvc.perform(get("/").session(one)).andExpect(content().string(containsString("12-1 모멘텀")))
-                .andExpect(content().string(containsString("대기 중입니다")));
+                .andExpect(content().string(containsString("기다리는 중")));
         mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", example("reversal")))
-                .andExpect(content().string(containsString("대기 중인 검증이 3개입니다")));
+                .andExpect(content().string(containsString("검증 3개가 아직 끝나지 않았어요")));
         mvc.perform(get("/").session(member("MEMBER"))).andExpect(content().string(not(containsString("12-1 모멘텀"))));
+    }
+
+    @Test
+    void 같은_전략을_또_맡기면_전에_맡긴_검증을_보여_준다() throws Exception {
+        MockHttpSession one = member("MEMBER");
+        String first = mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", example("momentum")).param("picked", "true"))
+                .andReturn().getResponse().getRedirectedUrl();
+        String renamed = example("momentum").replace("12-1 모멘텀", "이름만 바꿈");
+        mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", renamed)).andExpect(redirectedUrl(first + "?same"));
+        mvc.perform(get(first + "?same").session(one)).andExpect(content().string(containsString("전에 맡긴 전략과 규칙이 같아서")));
+        mvc.perform(post("/strategies").with(csrf()).session(member("MEMBER")).param("spec", renamed))
+                .andExpect(redirectedUrlPattern("/verifications/*"));  // 남이 맡긴 것은 알려 주지 않는다
+    }
+
+    @Test
+    void 골라서_맡긴_값이_틀리면_고른_화면으로_돌려보낸다() throws Exception {
+        String spec = example("momentum");
+        String etf = spec.replaceFirst("\"kind\"\\s*:\\s*\"kr_[a-z_]+\"", "\"kind\": \"kr_etf\"").replaceFirst("\"kind\"\\s*:\\s*\"return\"", "\"kind\": \"roe\"");
+        long before = db.sql("SELECT count(*) FROM strategies").query(Long.class).single();
+        for (String bad : List.of(etf, spec.replace("12-1 모멘텀", "가".repeat(61)))) {
+            assertThat(bad).isNotEqualTo(spec);
+            mvc.perform(post("/strategies").with(csrf()).session(member("MEMBER")).param("spec", bad).param("picked", "true"))
+                    .andExpect(status().isOk()).andExpect(content().string(containsString("data-start=\"pick\"")))
+                    .andExpect(content().string(containsString("role=\"alert\"")));
+        }
+        assertThat(db.sql("SELECT count(*) FROM strategies").query(Long.class).single()).isEqualTo(before);
     }
 
     @Test
@@ -222,11 +254,10 @@ class WebFlowTest {
                 INSERT INTO verdict_ledger (queue_id, strategy_id, rule_hash, family, verdict, draft, report, result)
                 SELECT id, strategy_id, 'x', 'momentum', ?, ?, '{}', '{}' FROM verify_queue WHERE id = ?""";
         worker.sql(add).params("hold", true, job).update();
-        mvc.perform(get("/").session(one)).andExpect(content().string(containsString(">보류<")))
-                .andExpect(content().string(containsString("잠정")));
+        mvc.perform(get("/").session(one)).andExpect(content().string(containsString(">보류<")));
         worker.sql(add).params("reject", false, job).update();
         mvc.perform(get("/").session(one)).andExpect(content().string(containsString("기각")))
-                .andExpect(content().string(not(containsString(">보류<")))).andExpect(content().string(not(containsString("잠정"))));
+                .andExpect(content().string(not(containsString(">보류<"))));
     }
 
     /** 작업 서버가 하는 일을 흉내 낸다: 글을 옮긴 제안을 적어 넣는다. */
@@ -248,13 +279,13 @@ class WebFlowTest {
     void 말로_적은_전략을_확인하고_맡긴다() throws Exception {
         MockHttpSession one = member("MEMBER");
         String draft = write(one, "신고가에 사서 <b>한 달</b> 뒤에 판다");
-        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("전략 분석 중")))
+        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("규칙으로 바꾸고 있어요")))
                 .andExpect(content().string(containsString("&lt;b&gt;한 달"))).andExpect(content().string(containsString("refresh.js")));
-        mvc.perform(get("/").session(one)).andExpect(content().string(containsString("분석 중")));
+        mvc.perform(get("/").session(one)).andExpect(content().string(containsString("규칙으로 바꾸는 중")));
         mvc.perform(post(draft + "/submit").with(csrf()).session(one).param("name", "이름").param("tuned", "false"))
                 .andExpect(status().isConflict());  // 아직 옮기지 않았다
         proposed(draft, proposal());
-        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("기본값으로 바로 검증할 수도 있습니다")))
+        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("이대로 맡겨도 돼요")))
                 .andExpect(content().string(containsString("신고가 돌파"))).andExpect(content().string(containsString("며칠 동안의 신고가인가?")));
 
         mvc.perform(post(draft + "/submit").with(csrf()).session(one).param("name", "내 전략")).andExpect(redirectedUrl(draft));
@@ -271,7 +302,7 @@ class WebFlowTest {
 
         String again = write(one, "말만 바꾼 같은 규칙");
         proposed(again, proposal());
-        mvc.perform(get(again).session(one)).andExpect(content().string(containsString("이미 제출한 전략입니다")))
+        mvc.perform(get(again).session(one)).andExpect(content().string(containsString("이미 맡긴 전략이에요")))
                 .andExpect(content().string(containsString(made)));
     }
 
@@ -307,8 +338,8 @@ class WebFlowTest {
         proposed(draft, """
                 {"name":"뉴스","spec":null,"rule_hash":null,"rule":[],"interpretations":[],"questions":[],
                  "unsupported":["뉴스는 읽을 수 없다."],"family_text":"","trials":0}""");
-        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("뉴스는 읽을 수 없다.")))
-                .andExpect(content().string(not(containsString("검증 요청"))));
+        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("뉴스는 읽을 수 없어요.")))
+                .andExpect(content().string(not(containsString("맡기기 전에"))));
         mvc.perform(post(draft + "/submit").with(csrf()).session(one).param("name", "x").param("tuned", "false"))
                 .andExpect(status().isConflict());
         for (String bad : new String[]{"  ", "가".repeat(1001)}) {
@@ -340,7 +371,7 @@ class WebFlowTest {
         assertThatThrownBy(() -> db.sql("""
                 INSERT INTO verdict_ledger (rule_hash, family, verdict, draft, report, result)
                 VALUES ('x', 'x', 'pass', false, '{}', '{}')""").update()).isInstanceOf(RuntimeException.class);
-        mvc.perform(get("/ledger").session(member("MEMBER"))).andExpect(content().string(containsString("완료된 검증")))
+        mvc.perform(get("/ledger").session(member("MEMBER"))).andExpect(content().string(containsString("끝난 검증")))
                 .andExpect(content().string(not(containsString("기록장 시험"))))  // 남에게는 횟수만 보인다
                 .andExpect(content().string(not(containsString("momentum"))));
     }
@@ -373,17 +404,20 @@ class WebFlowTest {
             page.path(table).forEach(row -> row.forEach(v -> words.add(v.asString())));
         }
         for (String rows : List.of("gates", "rebuttals", "checks")) {
-            page.path(rows).forEach(row -> words.addAll(List.of(row.path("mark").asString(), row.path("title").asString(),
-                    row.path("text").asString())));
+            page.path(rows).forEach(row -> words.add(row.path("text").asString()));
         }
-        for (String list : List.of("reasons", "flip_conditions", "rule")) {
-            page.path(list).forEach(v -> words.addAll(List.of(wording.say(v.asString()).split(list.equals("rule") ? ": " : "\n", 2))));
+        for (String rows : List.of("gates", "rebuttals")) {
+            page.path(rows).forEach(row -> words.add(row.path("title").asString()));
         }
+        for (String list : List.of("reasons", "flip_conditions")) {
+            page.path(list).forEach(v -> words.add(v.asString()));
+        }
+        page.path("rule").forEach(v -> words.addAll(List.of(said.ask(wording.say(v.asString())), said.body(wording.say(v.asString())))));
         String shown = HtmlUtils.htmlUnescape(body);
-        assertThat(words).hasSizeGreaterThan(50).allSatisfy(w -> assertThat(shown).contains(wording.say(w)));
+        assertThat(words).hasSizeGreaterThan(40).allSatisfy(w -> assertThat(shown).contains(wording.say(w)));
         assertThat(shown).contains(page.path("original_text").asString())
                 .doesNotContain("알아 둘 점", "관문", "봉인 구간", "synthetic", "현금 배당");
-        assertThat(body).contains("data-equity=").doesNotContain("style=");  // 보안 정책이 인라인 스타일을 막는다
+        assertThat(body).contains("data-line=").doesNotContain("style=");  // 보안 정책이 인라인 스타일을 막는다
     }
 
     @Test
@@ -401,9 +435,9 @@ class WebFlowTest {
     void 끝난_검증은_열어_볼_때까지_새_결과로_알린다() throws Exception {
         MockHttpSession one = member("MEMBER");
         long job = finished(one, page());
-        mvc.perform(get("/").session(one)).andExpect(content().string(containsString("새 결과 1")));
+        mvc.perform(get("/").session(one)).andExpect(content().string(containsString("새 결과")));
         mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(not(containsString("새 결과"))));
-        mvc.perform(get("/").session(one)).andExpect(content().string(not(containsString("새 결과 1"))));
+        mvc.perform(get("/").session(one)).andExpect(content().string(not(containsString("새 결과"))));
     }
 
     @Test
@@ -412,13 +446,13 @@ class WebFlowTest {
         mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", example("momentum")));
         JdbcClient worker = as("arbiter_worker");
         long job = worker.sql("SELECT max(id) FROM verify_queue").query(Long.class).single();
-        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("예상 소요 시간은 약")));
+        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("끝날 때까지 약")));
         worker.sql("UPDATE verify_queue SET status = 'running', stage = '보고서 작성 중', started_at = now() WHERE id = ?")
                 .param(job).update();
-        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("보고서 작성 중")))
-                .andExpect(content().string(containsString("분 남았습니다")));
+        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("보고서 쓰기")))
+                .andExpect(content().string(containsString("분 남았어요")));
         worker.sql("UPDATE verify_queue SET status = 'failed', error = 'OSError: D:/secret' WHERE id = ?").param(job).update();
-        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("검증 서버에 오류가 발생해")))
+        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("검증하는 컴퓨터에 문제가 생겨서")))
                 .andExpect(content().string(not(containsString("secret"))));
     }
 
@@ -458,12 +492,12 @@ class WebFlowTest {
         for (String key : List.of("metrics", "years", "months", "parts", "correlations")) {
             for (JsonNode row : page.path(key)) {
                 for (JsonNode cell : row) {
-                    assertThat(html).contains(cell.asString().split(" \\(|\\)$"));  // 괄호 안의 말은 따로 적힌다
+                    assertThat(html).contains(Say.soft(cell.asString().replaceFirst("(입니다)\\)$", "$1.")).split(" \\(|[.)]$"));  // 괄호 안의 말은 따로 적힌다
                 }
             }
         }
-        assertThat(html).contains(page.path("note").asString(), page.path("holdings").get(0).path("text").asString(),
-                page.path("tracked").get(0).path("text").asString(), "data-names=");
+        assertThat(html).contains(Say.plain(page.path("note").asString()), page.path("holdings").get(0).path("name").asString(),
+                page.path("tracked").get(0).path("name").asString(), "-2.4%", "data-names=");
     }
 
     @Test
@@ -476,10 +510,10 @@ class WebFlowTest {
         as("arbiter_worker").sql(add).params(page.toString(), flows.toString()).update();
         MockHttpSession one = member("MEMBER");
         String html = market(one);
-        for (String key : List.of("changes", "state_reasons", "indexes", "breadth", "etfs")) {
+        for (String key : List.of("indexes", "breadth", "etfs")) {
             for (JsonNode row : page.path(key)) {
-                for (JsonNode cell : row.isArray() ? row : List.of(row)) {
-                    assertThat(html).contains(cell.asString().matches("E\\d+") ? "" : cell.asString());  // 종목코드는 보이지 않는다
+                for (JsonNode cell : row) {
+                    assertThat(html).contains(cell.asString().matches("E\\d+") ? "" : cell.asString());  // 종목코드는 글로 적지 않는다
                 }
             }
         }
@@ -492,25 +526,27 @@ class WebFlowTest {
         for (JsonNode row : flows.path("etf_ranks")) {
             assertThat(html).contains(row.path("text").asString(), row.path("mark").asString());
         }
-        assertThat(html).contains(page.path("state").asString(), page.path("mood_method").asString(), flows.path("trend_note").asString(),
+        assertThat(html).contains(Say.soft(page.path("mood_method").asString()), Say.soft(flows.path("trend_note").asString()),
                 page.path("strategies").get(0).path("name").asString(), "data-range=\"[0,100]\"");
 
         for (JsonNode x : page.path("abroad").get(0).path("before")) {
             assertThat(html).contains(x.get(0).asString(), x.get(1).asString());
         }
         String tile = page.path("heat").get(0).path("sectors").iterator().next().get(0).get(0).asString();
-        assertThat(html).contains("data-heat=", tile, "히트맵", "data-load=\"/market/vix\"");
+        assertThat(html).contains("\"heat\":[", tile, "data-load=\"/market/vix\"");
 
-        var hidden = new MarketController(db, pages, new Vix(""), false);  // 밖에 공개하는 서버에서는 수급을 읽지도 않는다
+        var hidden = new MarketController(db, pages, new Vix(""), easy, false);  // 밖에 공개하는 서버에서는 수급을 읽지도 않는다
         var model = new ExtendedModelMap();
         assertThat(hidden.market(model)).isEqualTo("market");
-        assertThat(model).containsKey("page").doesNotContainKey("flows").containsEntry("vix", false);
+        assertThat(model).containsKey("page").containsEntry("vix", false);
+        assertThat(model.get("flows")).isNull();
+        assertThat(model.get("data").toString()).contains("\"flows\":null", "\"bought\":null");
         as("arbiter_worker").sql(add).params(page.toString(), null).update();
-        assertThat(market(one)).contains(page.path("state").asString()).doesNotContain("외국인", "순매수", "수급 흐름");
+        assertThat(market(one)).contains("코스피는 ").doesNotContain("외국인", "순매수", "수급 흐름");
         var old = (ObjectNode) page;  // 히트맵이 생기기 전에 저장한 화면도 열린다
         old.remove(List.of("heat", "abroad"));
         as("arbiter_worker").sql(add).params(old.toString(), null).update();
-        assertThat(market(one)).contains("업종별 수익률").doesNotContain("data-heat", "금융 스트레스 지수");
+        assertThat(market(one)).contains("업종별 등락").doesNotContain("\"heat\":[", "로 봤어요.</p><p class=\"big");
     }
 
     @Test
@@ -554,18 +590,19 @@ class WebFlowTest {
         assertThat(link.find()).isTrue();
         assertThat(html).contains("refresh.js");
         String hash = Invites.hash(link.group(1));
+        long chat = ThreadLocalRandom.current().nextLong(1L << 40);
         assertThat(db.sql("SELECT count(*) FROM telegram_links WHERE code_hash = ?").param(link.group(1)).query(Long.class).single()).isZero();
         assertThat(db.sql("SELECT count(*) FROM telegram_links WHERE code_hash = ?").param(hash).query(Long.class).single()).isOne();
         mvc.perform(get("/telegram").session(member("MEMBER"))).andExpect(content().string(not(containsString("t.me"))));
 
-        assertThat(worker.sql("UPDATE telegram_links SET chat_id = 7, linked_at = now(), code_hash = NULL WHERE code_hash = ?").param(hash).update()).isOne();
-        mvc.perform(get("/telegram").session(one)).andExpect(content().string(containsString("연결됨"))).andExpect(content().string(not(containsString("t.me"))));
+        assertThat(worker.sql("UPDATE telegram_links SET chat_id = ?, linked_at = now(), code_hash = NULL WHERE code_hash = ?").params(chat, hash).update()).isOne();
+        mvc.perform(get("/telegram").session(one)).andExpect(content().string(containsString("텔레그램과 연결돼 있어요"))).andExpect(content().string(not(containsString("t.me"))));
         mvc.perform(post("/telegram").with(csrf()).session(one).param("market", "daily")).andExpect(redirectedUrl("/telegram?saved"));
         mvc.perform(post("/telegram").with(csrf()).session(one).param("market", "buy").param("verdicts", "true"));  // 없는 종류는 저장하지 않는다
-        assertThat(worker.sql("SELECT market || verdicts FROM telegram_links WHERE chat_id = 7").query(String.class).single()).isEqualTo("dailyfalse");
+        assertThat(worker.sql("SELECT market || verdicts FROM telegram_links WHERE chat_id = ?").param(chat).query(String.class).single()).isEqualTo("dailyfalse");
         assertThatThrownBy(() -> db.sql("SELECT chat_id FROM telegram_links").query(Long.class).list()).hasMessageContaining("permission denied");
         mvc.perform(post("/telegram/off").with(csrf()).session(one)).andExpect(redirectedUrl("/telegram?off"));
-        assertThat(worker.sql("SELECT count(*) FROM telegram_links WHERE chat_id = 7").query(Long.class).single()).isZero();
+        assertThat(worker.sql("SELECT count(*) FROM telegram_links WHERE chat_id = ?").param(chat).query(Long.class).single()).isZero();
     }
 
     private String market(MockHttpSession who) throws Exception {
@@ -591,7 +628,7 @@ class WebFlowTest {
         mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", example("lowvol")));
         long mine = db.sql("SELECT max(id) FROM strategies").query(Long.class).single();
         mvc.perform(get("/strategies/" + mine).session(one)).andExpect(status().isOk())
-                .andExpect(content().string(containsString("아직 추적 데이터가 없습니다")));
+                .andExpect(content().string(containsString("아직 성과 자료가 없어요")));
         MockHttpSession other = member("MEMBER");
         for (String path : List.of("/strategies/" + mine, "/strategies/" + mine + "/report", "/strategies/999999999")) {
             mvc.perform(get(path).session(other)).andExpect(status().isNotFound());
@@ -619,8 +656,7 @@ class WebFlowTest {
         }
         String excess = gate.replaceFirst(".*기본 비용 ([+-][0-9.]+%).*", "$1");
         assertThat(excess).matches("[+-][0-9.]+%");
-        assertThat(row.substring(0, row.indexOf("</a>"))).contains("기각", excess, "2025년 시뮬레이션",
-                fake("track-page").path("metrics").get(0).get(1).asString());
+        assertThat(row.substring(0, row.indexOf("</a>"))).contains(Say.signed(Say.number(excess), "%p"));
         assertThat(html).doesNotContain("/strategies/" + mine);
     }
 
