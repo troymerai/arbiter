@@ -39,6 +39,9 @@ def main() -> int:
     run.add_argument("--model")
     run.add_argument("--numbers-only", action="store_true", help="모델 없이 숫자와 관문까지만")
     sub.add_parser("work", help="대기열에서 일감을 받아 처리한다")
+    explore = sub.add_parser("explore", help="탐색 에이전트를 돌린다. 회원의 일감이 있으면 먼저 비켜 준다")
+    explore.add_argument("--ideas", type=int, help="시도할 규칙 수. 적지 않으면 config/explore.yaml의 값")
+    explore.add_argument("--hours", type=float, default=8, help="이 시간이 지나면 멈춘다")
     final = sub.add_parser("final", help="초안 하나의 봉인 구간을 열어 판정을 확정한다. 한 번뿐이다")
     final.add_argument("draft", type=Path, help="보고서 폴더의 초안 .json 파일")
     args = parser.parse_args()
@@ -48,6 +51,11 @@ def main() -> int:
         from arbiter.jobs.worker import work_forever
 
         return work_forever()
+    if args.cmd == "explore":
+        from arbiter.jobs.explore import explore_forever
+
+        print(json.dumps(explore_forever(args.ideas, args.hours), ensure_ascii=False))
+        return 0
     from arbiter.jobs.trials import TrialLedger
     from arbiter.jobs.verify import numbers_only, verify_specs
 
