@@ -17,11 +17,13 @@ This is a graduation project, not investment advice. Past results do not guarant
 - **A critic that has not seen the results.** The first critic lists weaknesses before it sees the backtest, so the record shows that no objection was made up afterwards.
 - **Eight gates.** Code checks returns after costs, the chance that the result is not luck, nearby parameter settings and more. The bar rises each time a similar strategy is tried, and renaming a strategy does not reset the count.
 - **A ledger nobody can erase.** Rejected results stay. Prices from 2026 are locked away and opened once per strategy, at the final verdict.
+- **Market status.** The first page after login shows the KOSPI regime (rising or falling, calm or volatile), a fear and greed score, returns and investor flows by index, sector and ETF, and how each strategy did in each regime. It gives no trading signals, and the 2026 prices behind it never reach strategy tests.
 - **Paper portfolio and explorer.** Strategies that pass are tracked together and reviewed every quarter. Rules proposed by the explorer agent go through the same steps.
+- **Telegram alerts.** Members can sign up for personal messages when the market regime changes or their strategy's verdict is ready. They choose what to receive and can stop at any time.
 
 ## Architecture
 
-Everything runs on one PC, and strategies never leave it. The internet is used only to download prices and financial statements. If Telegram alerts are on, they carry only the job number and the verdict.
+Everything runs on one PC, and the text and rules of a strategy never leave it. The internet is used only to download prices and financial statements and to send Telegram alerts. Members who sign up for alerts get the name, verdict and reason for their own strategies through Telegram.
 
 ![Current structure: a strategy becomes a rule, goes through a blind rebuttal, a backtest and an informed rebuttal, and code decides with eight gates](docs/images/architecture-now.svg)
 

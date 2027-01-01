@@ -46,6 +46,8 @@ tailscale funnel 8710
 - [ ] 운영 기록 화면에서 검증 작업, 시세 수집, 백업이 모두 정상이다
 - [ ] 서버의 방화벽이 22번 말고 모두 닫혀 있다. 5432번과 8710번은 서버 안(127.0.0.1)에만 열려 있다
 - [ ] 백업 하나를 빈 DB에 되살려 본다
+- [ ] 시장 화면에 외국인, 기관, 개인 수급이 보이지 않는다. 한국투자증권 약관(고객) 제5조 3항이 받은 시세를 제3자에게 주지 못하게 하기 때문이다. `ops/server/compose.yaml`의 `ARBITER_MARKET_FLOWS: "false"`가 끈다. 집 PC를 그대로 밖에 열 때는 `web/src/main/resources/application.yaml`의 `market-flows`를 `false`로 바꾼다
+- [ ] 텔레그램을 묻는 작업 서버는 집 PC 한 대만 켠다. 같은 봇에게 두 곳이 물으면 텔레그램이 거절한다(HTTP 409)
 
 ## 백업과 되살리기
 
@@ -57,7 +59,8 @@ docker compose -f ops/server/compose.yaml --env-file ops/server/.env run --rm --
 
 ## 회원이 탈퇴하면
 
-이메일과 이름, 비밀번호를 지운다. 돌려 본 규칙과 판정은 누구의 것인지 모르게 남는다. DB에서 `arbiter_owner`로 한다.
+이메일과 이름, 비밀번호, 텔레그램 대화방 번호를 지운다. 돌려 본 규칙과 판정은 누구의 것인지 모르게 남는다. DB에서 `arbiter_owner`로 한다.
 ```sql
+DELETE FROM telegram_links WHERE member_id = (SELECT id FROM members WHERE email = '<이메일>');
 UPDATE members SET email = 'left-' || id || '@arbiter.invalid', display_name = '탈퇴', password_hash = '{bcrypt}!' WHERE email = '<이메일>';
 ```
