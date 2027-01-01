@@ -15,6 +15,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Optional;
 
 /** 초대 코드를 만들고 쓴다. DB에는 코드의 해시만 남는다. */
 @Service
@@ -36,6 +37,12 @@ class Invites {
         db.sql("INSERT INTO invites (code_hash, role, created_by, expires_at) VALUES (?, ?, ?, now() + interval '7 days')")
                 .params(hash(code), role, createdBy).update();
         return code;
+    }
+
+    /** 가입한 사람이 아직 없으면 첫 팀원 초대 코드를 만든다. ARBITER 계정(V4)은 로그인할 수 없는 전략 주인이라 세지 않는다. */
+    Optional<String> first() {
+        long people = db.sql("SELECT count(*) FROM members WHERE email <> 'system@arbiter.invalid'").query(Long.class).single();
+        return people == 0 ? Optional.of(create("TEAM", null)) : Optional.empty();
     }
 
     /** 코드 하나로 한 명만 가입한다. 같은 코드가 동시에 와도 UPDATE가 한 번만 성공한다. */
@@ -69,20 +76,16 @@ class Invites {
     @ConditionalOnBooleanProperty("arbiter.first-invite")
     static class FirstInvite implements ApplicationRunner {
 
-        private final JdbcClient db;
         private final Invites invites;
 
-        FirstInvite(JdbcClient db, Invites invites) {
-            this.db = db;
+        FirstInvite(Invites invites) {
             this.invites = invites;
         }
 
         @Override
         public void run(ApplicationArguments args) {
-            if (db.sql("SELECT count(*) FROM members").query(Long.class).single() == 0) {
-                System.out.println("\n첫 팀원 초대 코드 (7일 동안, 한 번만 쓸 수 있음): " + invites.create("TEAM", null)
-                        + "\n가입 주소: http://127.0.0.1:8710/join\n");
-            }
+            invites.first().ifPresent(code -> System.out.println(
+                    "\n첫 팀원 초대 코드 (7일 동안, 한 번만 쓸 수 있음): " + code + "\n가입 주소: http://127.0.0.1:8710/join\n"));
         }
     }
 }

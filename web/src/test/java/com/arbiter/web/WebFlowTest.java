@@ -8,6 +8,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -101,6 +102,25 @@ class WebFlowTest {
         mvc.perform(post("/join").with(csrf()).param("code", invites.create("MEMBER", null)).param("email", mail())
                         .param("displayName", "시험").param("password", "가".repeat(25)))
                 .andExpect(content().string(containsString("비밀번호가 너무 깁니다")));
+    }
+
+    @Test
+    void 가입한_사람이_없을_때만_첫_초대_코드를_만든다() {
+        var one = new SingleConnectionDataSource(url, "arbiter_owner", password, true);
+        try {
+            JdbcClient empty = JdbcClient.create(one);  // 이 연결에서만 보이는 빈 표로, 막 만든 DB를 흉내 낸다
+            empty.sql("CREATE TEMP TABLE members (LIKE public.members INCLUDING ALL)").update();
+            empty.sql("CREATE TEMP TABLE invites (LIKE public.invites INCLUDING ALL)").update();
+            String add = "INSERT INTO members (email, password_hash, display_name) SELECT ?, password_hash, display_name "
+                    + "FROM public.members WHERE email = 'system@arbiter.invalid'";
+            assertThat(empty.sql(add).param("system@arbiter.invalid").update()).isOne();
+            Invites fresh = new Invites(empty, null);
+            assertThat(fresh.first()).isPresent();
+            empty.sql(add).param(mail()).update();
+            assertThat(fresh.first()).isEmpty();
+        } finally {
+            one.destroy();
+        }
     }
 
     @Test
