@@ -16,7 +16,9 @@ RAW, CLEAN, SEALED, MODELS, LOGS = (DATA / n for n in ("raw", "clean", "sealed",
 
 @lru_cache
 def _env() -> dict[str, str]:
-    values = {k: v or "" for k, v in dotenv_values(REPO / ".env").items()}
+    """.env가 없는 곳(서버의 상자, 자동 시험)에서는 .env.example에 있는 이름을 환경 변수에서만 읽는다."""
+    names = dict.fromkeys(dotenv_values(REPO / ".env.example"), "")
+    values = names | {k: v or "" for k, v in dotenv_values(REPO / ".env").items()}
     return values | {k: v for k, v in os.environ.items() if k in values}
 
 

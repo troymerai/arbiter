@@ -8,12 +8,12 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Callable
 
-import httpx
 import psycopg
 
 from arbiter.collect import backfill
 from arbiter.collect.public_data import DayResult
-from arbiter.settings import load_config, pg_dsn, redact, secret
+from arbiter.notify import notify
+from arbiter.settings import load_config, pg_dsn, redact
 
 RECHECK_DAYS = 10
 LATE_WEEKDAYS = 4  # 평일이 이만큼 지나도 시세가 없으면 알린다
@@ -44,17 +44,6 @@ class CollectLog:
         if self.conn is not None:
             self.conn.close()
             self.conn = None
-
-
-def notify(text: str) -> bool:
-    """디스코드 주소가 있을 때만 알린다. 실패해도 수집 결과는 바뀌지 않는다."""
-    url = secret("DISCORD_WEBHOOK_URL")
-    if not url:
-        return False
-    try:
-        return httpx.post(url, json={"content": text[:1800]}, timeout=20).is_success
-    except httpx.HTTPError:
-        return False
 
 
 def problems(report: dict, today: dt.date) -> list[str]:
@@ -100,8 +89,6 @@ def run_daily(
             log(f"시세 판: {rebuild(today)}")
         except Exception as exc:  # 만들다 실패해도 받은 원본은 남아 있다
             found.append(f"시세를 다시 만들지 못했습니다: {type(exc).__name__} {redact(str(exc))[:200]}")
-    if not secret("KIWOOM_APP_KEY"):
-        log("키움 키가 없어 수급은 건너뜁니다")
     for line in found:
         log(f"문제: {line}")
     if found:
