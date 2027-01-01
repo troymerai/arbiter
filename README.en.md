@@ -58,7 +58,7 @@ The time is a median, measured on a PC with one 16 GB graphics card. Methods and
 - **Web**: Java 25, Spring Boot 4.2, Thymeleaf
 - **Storage**: PostgreSQL 18, Parquet
 - **Model**: Qwen4-35B-A3B on llama.cpp, with calls traced in Phoenix
-- **Data**: prices from data.go.kr, interest rates from the Bank of Korea, financial statements from OpenDART, investor flows from Korea Investment & Securities, the VIX from Cboe, and the Financial Stress Index from the US Office of Financial Research
+- **Data**: prices from Korea's Financial Services Commission (data.go.kr), interest rates from the Bank of Korea, financial statements from OpenDART, investor flows from Korea Investment & Securities, the VIX from Cboe, and the Financial Stress Index from the US Office of Financial Research
 
 ## Running it
 
@@ -74,3 +74,9 @@ powershell -ExecutionPolicy Bypass -File ops\start.ps1
 - Cash dividends are missing from the price data, so strategies that hold high-dividend stocks can look worse than they were.
 - Every verdict is a draft until the 2026 prices are opened.
 - The critic still doubts some sound strategies, and some reports contain awkward wording or a note that does not quite match the rule.
+
+## License and data sources
+
+- The code is released under the [MIT License](LICENSE).
+- The bundled Pretendard font is under the [SIL Open Font License 1.1](web/src/main/resources/static/fonts/LICENSE.txt), and the Maven wrapper (`web/mvnw`, `web/mvnw.cmd`) is under the Apache License 2.0.
+- Stock, ETF and index prices come from the Financial Services Commission of Korea through data.go.kr, under Korea Open Government License Type 1 (attribution). Neither the prices nor the AI model is included in this repository.
