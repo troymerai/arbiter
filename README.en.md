@@ -1,11 +1,11 @@
 # ARBITER
 
-ARBITER is a web service that takes an investment strategy written in plain Korean, has several AI agents look for its weak points, checks it with a backtest, and returns one of three verdicts: pass, hold or reject. Code does every calculation and decides every verdict. The agents find weaknesses and explain the result.
+ARBITER is a web service that takes an investment strategy, picked step by step or written in plain Korean, has several AI agents look for its weak points, checks it with a backtest, and returns one of three verdicts: pass, hold or reject. Code does every calculation and decides every verdict. The agents find weaknesses and explain the result.
 
 [한국어](README.md)
 
-<a href="docs/images/strategy.png"><img src="docs/images/strategy.png" width="49%" alt="A moving average strategy written in plain Korean, turned into a rule with universe, entry and exit conditions, and a question asking whether the rule is right"></a>
-<a href="docs/images/report.png"><img src="docs/images/report.png" width="49%" alt="A verdict report that puts 12-1 momentum on hold, with a one-line reason, six figures, a chart of cumulative returns, the gates and the rule"></a>
+<a href="docs/images/strategy.png"><img src="docs/images/strategy.png" width="49%" alt="A moving average strategy written in plain Korean, turned into a rule that says what to choose from and when to buy and sell, with two questions to answer before submitting"></a>
+<a href="docs/images/report.png"><img src="docs/images/report.png" width="49%" alt="A verdict report that puts 12-1 momentum on hold, with the conclusion that it beat the average by a lot but may have been lucky, a chart of one million won invested, and three reasons for the hold"></a>
 
 <sub>Left: the service shows the rule it understood and asks for confirmation. Right: a verdict report. The strategy on the left was written for this demo. The interface is in Korean.</sub>
 
@@ -13,10 +13,12 @@ This is a graduation project, not investment advice. Past results do not guarant
 
 ## Features
 
+- **Strategies by choice.** Pick five things (what to choose from, what to look at, over how long, how many, how often to change) and submit the strategy for testing.
 - **Strategies in plain words.** Write something like "buy when the 20-day average crosses above the 60-day average, sell when it falls back". The service shows the rule it understood and starts only after you confirm it. If a condition cannot be computed, it says so and does not swap in something similar.
 - **A critic that has not seen the results.** The first critic lists weaknesses before it sees the backtest, so the record shows that no objection was made up afterwards.
 - **Eight gates.** Code checks returns after costs, the chance that the result is not luck, nearby parameter settings and more. The bar rises each time a similar strategy is tried, and renaming a strategy does not reset the count.
 - **A ledger nobody can erase.** Rejected results stay. Prices from 2026 are locked away and opened once per strategy, at the final verdict.
+- **Plain conclusions.** Every page opens with its conclusion, such as "It beat the average by a lot, but it may have been luck". Reasons and figures are one tap away. Code writes these sentences from the day's values.
 - **Market status.** The first page after login shows the KOSPI regime (rising or falling, calm or volatile), a fear and greed score, the US VIX and Financial Stress Index, a sector heatmap, returns and investor flows by index, sector and ETF, and how each strategy did in each regime. It gives no trading signals, and the 2026 prices behind it never reach strategy tests.
 - **Paper portfolio and explorer.** Strategies that pass are tracked together and reviewed every quarter. Rules proposed by the explorer agent go through the same steps.
 - **Telegram alerts.** Members can sign up for personal messages when the market regime changes or their strategy's verdict is ready. They choose what to receive and can stop at any time.

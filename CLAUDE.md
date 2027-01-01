@@ -17,6 +17,7 @@
 - 관문을 바꾸려면 `gates.v2.yaml`을 새로 만든다. v1은 고치지 않는다. 프롬프트도 첫 커밋 뒤에는 새 판 파일을 만든다.
 - 형식은 `worker/src/arbiter/contracts.py`에서만 고치고 `contracts/schemas`를 다시 만든다. Java도 같은 파일을 읽는다.
 - 회원에게 가는 텔레그램 글은 `subscribers.py`에서만 만든다. 수급, 종목 이름, 매수·매도를 권하는 말을 넣지 않고, 남의 전략 이름을 보내지 않는다.
+- 화면의 쉬운 문장은 웹의 `EasyMarket`, `EasyReport`, `EasyPortfolio`에서만 그날 값으로 만든다. 저장된 글은 고치지 않고, 값을 읽지 못하면 그 문장을 뺀다.
 - 기록장(`trial_ledger`, `verdict_ledger`)은 추가만 한다.
 - 주소, 모델, 비용은 `config`에서만 바꾼다. 서버는 모두 127.0.0.1에만 연다. 8000, 8001, 8600~8602번은 Tracer가 쓴다.
 
