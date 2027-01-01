@@ -106,7 +106,7 @@ def change(close: np.ndarray, days: int) -> float:
 
 
 def flow_trend(net: np.ndarray, mcap: np.ndarray) -> tuple[bool, int] | None:
-    """외국인과 기관의 5일 순매수를 시가총액으로 나눈 흐름이 세지는 중인가와, 그렇게 된 지 며칠째인가."""
+    """외국인과 기관의 수급 흐름이 세지는 중인가와, 그렇게 된 지 며칠째인가."""
     share = osc.moving_mean(net, osc.SUPPLY_DAYS) * osc.SUPPLY_DAYS / mcap
     line = osc.supply_osc(share)
     if not np.isfinite(line[-1]):

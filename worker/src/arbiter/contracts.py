@@ -59,7 +59,7 @@ class Factor(Model):
         "foreign_days",     # 최근 n일 가운데 외국인이 순매수한 날의 수. n과 같으면 n일 연속 순매수다
         "institution_days",  # 최근 n일 가운데 기관이 순매수한 날의 수
         "supply_osc",       # 수급 오실레이터: both_buying(n)의 흐름이 평소보다 세지는지. 0보다 크면 세지는 중
-        "supply_level",     # 수급 오실레이터(5일)가 지난 n일 가운데 몇 번째인지 (0~100). 0에 가까우면 수급 빈집
+        "supply_level",     # 수급 오실레이터가 지난 n일 가운데 몇 번째인지 (0~100). 0에 가까우면 수급 빈집
         "sector_strength",  # 종목이 든 업종의 n일 평균 수익률이 업종들 가운데 몇 번째인지 (0~100). 100이면 가장 강하다
     ]
     n: Lookback | None = None
