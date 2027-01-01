@@ -58,6 +58,37 @@ const ui = (() => {
     open(t.dataset.title, t.dataset.sub, t.content.cloneNode(true), 'small' in t.dataset);
   }
 
+  /* 작성 중인 전략. 이 브라우저에만 두고 회원과 화면마다 따로 둔다. 맡기거나 로그아웃하면 지우고, 30일이 지나도 지운다 */
+  const draft = (() => {
+    const HEAD = 'arbiter-draft:', SENT = 'arbiter-sent', { me, returned } = $('main').dataset, path = location.pathname;
+    const here = me && `${HEAD}${me}:${path === '/' || path === '/strategies' ? '/new' : path + location.search}`;
+    const quiet = (f) => { try { return f(); } catch { return null; } };                 // 저장이 막힌 브라우저에서도 전략은 맡길 수 있다
+    const read = (k) => quiet(() => JSON.parse(localStorage.getItem(k)));
+    const drop = (k = here) => quiet(() => localStorage.removeItem(k));
+    const all = () => quiet(() => Object.keys(localStorage).filter((k) => k.startsWith(HEAD))) || [];
+    const old = (d) => !(Date.now() - d?.at < 30 * 864e5);
+    all().forEach((k) => { if (old(read(k)) || me && !k.startsWith(`${HEAD}${me}:`)) drop(k); });
+    const sent = quiet(() => sessionStorage.getItem(SENT));
+    if (sent) {                                                                          // 방금 낸 것이 받아들여졌으면 지우고, 되돌아왔으면 이 화면의 것으로 옮긴다
+      const was = read(sent), back = returned !== undefined;
+      if (back || /^\/(drafts|verifications)\//.test(path)) drop(sent);
+      if (back && here && was) quiet(() => localStorage.setItem(here, JSON.stringify(was)));
+      quiet(() => sessionStorage.removeItem(SENT));
+    }
+    $('#logout')?.addEventListener('submit', () => all().forEach(drop));
+    return {
+      returned: returned !== undefined,
+      get: () => here && read(here) || {},
+      put(part) {
+        if (!here) return;
+        const d = { ...read(here), ...part, at: Date.now() };
+        if (d.text == null && !d.wz) drop(); else quiet(() => localStorage.setItem(here, JSON.stringify(d)));
+      },
+      drop: () => drop(),
+      sent: () => here && quiet(() => sessionStorage.setItem(SENT, here)),
+    };
+  })();
+
   const menus = $$('.icons details');
   document.addEventListener('click', (e) => {
     menus.forEach((m) => { if (!m.contains(e.target)) m.open = false; });
@@ -69,5 +100,5 @@ const ui = (() => {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menus.forEach((m) => { m.open = false; }); });
   paint();
 
-  return { $, $$, num, tone, esc, sg, josa, term, tag, press, paint, fill, axis, open, drawers };
+  return { $, $$, num, tone, esc, sg, josa, term, tag, press, paint, fill, axis, open, drawers, draft };
 })();

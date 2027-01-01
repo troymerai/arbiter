@@ -1,7 +1,7 @@
 // 전략을 하나씩 골라 검증을 맡기는 화면. 고른 답을 전략 명세(strategy-spec.v1)로 바꿔 서버에 보낸다.
 // 서버가 이름, 계열, 날짜를 다시 채우고 명세를 검사한다. 글로 적는 화면은 서버가 그린 것을 그대로 쓴다.
 (() => {
-  const { $, $$, esc } = ui, pick = $('#pick'), write = $('#write');
+  const { $, $$, esc, draft } = ui, pick = $('#pick'), write = $('#write');
   if (!pick) return;
 
   /* ---- 그림 ---- */
@@ -45,10 +45,24 @@
   });
 
   /* ---- 화면 ---- */
-  const KEEP = 'arbiter-wizard';
-  let wz = { i: 0 };
-  if ('kept' in pick.dataset) { try { wz = JSON.parse(sessionStorage.getItem(KEEP)) || wz; } catch { /* 저장해 둔 답이 없으면 처음부터 */ } }   // 서버가 돌려보냈으면 고른 답을 되살린다
-  sessionStorage.removeItem(KEEP);
+  /* 작성하던 것을 되살린다. 지금도 고를 수 있는 답만 쓴다 */
+  function revive(was) {
+    const w = { i: 0 };
+    for (const [k, , , opts, has] of ASK) {
+      if (k !== 'u' && !w.u) break;
+      if ((!has || has(w)) && opts(w).some((o) => o[0] === was[k])) w[k] = was[k];
+    }
+    const A = asks(w), gap = A.findIndex((x) => w[x[0]] == null);
+    w.i = Math.min(Math.max(0, was.i | 0), gap < 0 ? A.length : gap);
+    if (was.back) w.back = 1;
+    if (typeof was.name === 'string') w.name = was.name.slice(0, 60);
+    if (/^(true|false)$/.test(was.tuned)) w.tuned = was.tuned;
+    return w;
+  }
+  const saved = draft.get(), again = $('#again');
+  let wz = revive(saved.wz || {});
+  again.hidden = draft.returned || !wz.u && saved.text == null;
+  const keep = (at) => { again.hidden = true; draft.put({ wz: wz.u ? wz : undefined, ...at && { mode: at } }); };
 
   function mode(at, focus) {
     pick.hidden = at !== 'pick'; write.hidden = at === 'pick';
@@ -88,11 +102,12 @@
       $('.why-tuned', form).textContent = w.tuned === 'true' ? '과거에 맞춘 규칙일 수 있어서, 결과가 좋아도 보류까지만 받을 수 있어요.' : '차트나 수익률을 보면서 조건을 고쳤다면 "네"를 골라 주세요.';
       $('.btn', form).disabled = !w.tuned || !w.name.trim();
     };
-    form.addEventListener('input', check);
+    form.addEventListener('input', () => { check(); keep(); });
     form.addEventListener('submit', () => {
       w.name = w.name.trim();
       form.elements.spec.value = JSON.stringify(spec(w));
-      try { sessionStorage.setItem(KEEP, JSON.stringify(w)); } catch { /* 저장하지 못해도 맡기는 데는 문제가 없다 */ }
+      keep();
+      draft.sent();
       $('.btn', form).disabled = true;
     });
     check();
@@ -116,6 +131,7 @@
     w.i = w.back ? A.findIndex((x) => w[x[0]] == null) : w.i + 1;   // 하나만 고치러 왔으면 빈 답이 있는 곳으로, 없으면 마지막으로
     if (w.i < 0) w.i = A.length;
     if (w.i >= A.length) w.back = 0;
+    keep();
     $$('.opts button', pick).forEach((b) => b.setAttribute('aria-pressed', b.dataset.opt === String(v)));
     setTimeout(() => draw(true), matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 160);
   }
@@ -123,26 +139,43 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'), d = b?.dataset;
     if (!b) return;
-    if (d.mode) mode(d.mode, true);
+    if (d.mode) { mode(d.mode, true); keep(d.mode); }
     else if (d.opt) choose(d.opt);
-    else if (d.step) { wz.i = +d.step; wz.back = 1; draw(true); } else if ('back' in d) { wz.i -= 1; wz.back = 0; draw(true); }
+    else if (d.step) { wz.i = +d.step; wz.back = 1; draw(true); } else if ('back' in d) { wz.i -= 1; wz.back = 0; draw(true); } else if ('fresh' in d) {
+      const box = $('#text');
+      box.value = box.defaultValue;
+      box.dispatchEvent(new Event('input'));
+      wz = { i: 0 };
+      draft.drop();
+      again.hidden = true;
+      draw(true);
+      mode(pick.dataset.start, true);
+    }
   });
   draw();
-  mode(pick.dataset.start);
+  mode(!draft.returned && saved.mode || pick.dataset.start);
   if ($('#s-json').content.querySelector('textarea').value) $('[data-sheet=json]').click();   // 명세가 틀려 돌아왔으면 그 창을 다시 연다
 })();
 
-/* 글로 적기: 글자 수를 세고, 예시를 누르면 넣어 준다 */
+/* 글로 적기: 글자 수를 세고, 예시를 누르면 넣어 준다. 적는 동안 저장한다 */
 (() => {
-  const { $ } = ui, box = $('#text'), count = $('#count'), go = $('#go');
+  const { $, draft } = ui, box = $('#text'), count = $('#count'), go = $('#go');
   if (!box) return;
   const show = () => { count.textContent = `${box.value.length} / 1000자`; go.disabled = !box.value.trim(); };
-  box.addEventListener('input', show);
+  const keep = () => {
+    const again = $('#again');
+    if (again) again.hidden = true;
+    draft.put({ text: box.value === box.defaultValue ? undefined : box.value, mode: 'write' });
+  };
+  if (!draft.returned) box.value = draft.get().text ?? box.value;
+  box.addEventListener('input', () => { show(); keep(); });
+  box.form.addEventListener('submit', draft.sent);
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-example]');
     if (!b) return;
     box.value = b.textContent.trim();
     show();
+    keep();
     box.focus({ preventScroll: true });
     go.scrollIntoView({ block: 'nearest' });
   });

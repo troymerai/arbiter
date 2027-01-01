@@ -1,6 +1,6 @@
 <!doctype html>
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('내 전략 검증', 'new', ~{::main})}">
-<main>
+<main th:data-me="${me}" th:attr="data-returned=${problems != null ? 'true' : null}">
 <div th:replace="~{parts :: problems}"></div>
 
 <div class="g" th:if="${draft.moving()}"><section class="card c12 quiet tall" aria-live="polite"><h1>규칙으로 바꾸고 있어요</h1>

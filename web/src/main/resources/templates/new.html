@@ -1,8 +1,9 @@
 <!doctype html>
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('내 전략 검증', 'new', ~{::main})}">
-<main th:with="typing=${text != null or spec != null and picked == null}">
+<main th:with="typing=${text != null or spec != null and picked == null}" th:data-me="${me}" th:attr="data-returned=${problems != null ? 'true' : null}">
 <div th:replace="~{parts :: problems}"></div>
-<div class="g wiz" id="pick" th:hidden="${typing}" th:data-start="${typing ? 'write' : 'pick'}" th:attr="data-kept=${picked}"><noscript><section class="card c12"><p>하나씩 고르려면 브라우저에서 자바스크립트를 켜 주세요.</p></section></noscript></div>
+<p class="box-wide" id="again" hidden role="status"><span>지난번에 작성하던 내용이에요.</span><button type="button" class="edit" data-fresh>처음부터 다시</button></p>
+<div class="g wiz" id="pick" th:hidden="${typing}" th:data-start="${typing ? 'write' : 'pick'}"><noscript><section class="card c12"><p>하나씩 고르려면 브라우저에서 자바스크립트를 켜 주세요.</p></section></noscript></div>
 <form class="g wiz" id="write" th:hidden="${!typing}" th:action="@{/drafts}" method="post">
   <section class="card c8 wq"><div class="top"><h1 tabindex="-1">어떻게 사고팔지 편하게 적어 주세요</h1><div th:replace="~{parts :: modes}"></div></div>
     <p class="lead wide-t">무엇을, 언제 사고, 언제 파는지 적으면 돼요. AI가 규칙으로 바꾼 뒤 맞는지 다시 물어봐요.</p>
