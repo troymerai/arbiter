@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" role="img" aria-labelledby="t d" font-family="Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title id="t">ARBITER의 배포 계획</title>
+<desc id="d">아직 공개하지 않은 계획. 초대받은 회원이 https 주소로 서버의 웹에 로그인해 전략을 맡기면, 집 PC가 서버의 대기열에서 일감을 가져와 검증하고 결과를 돌려준다.</desc>
+<defs>
+<marker id="navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#27378c"/></marker>
+<marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3b7f5e"/></marker>
+<marker id="gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#77776f"/></marker>
+</defs>
+<rect width="1000" height="560" rx="12" fill="#fff"/>
+<rect x="10" y="10" width="980" height="34" rx="8" fill="#fdf1ea" stroke="none" stroke-width="1.3"/>
+<text x="500" y="32" font-size="14" fill="#a63c0c" text-anchor="middle" font-weight="700">배포 계획(미공개): 초대한 회원에게 먼저 여는 단계</text>
+<rect x="10" y="60" width="126" height="130" rx="12" fill="none" stroke="#9a9aa2" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="22" y="82" font-size="13" fill="#565b66" text-anchor="start" font-weight="700">인터넷</text>
+<rect x="20" y="94" width="106" height="84" rx="8" fill="#e6e5fc" stroke="#5148c8" stroke-width="1.6"/>
+<text x="73.0" y="125.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">회원</text>
+<text x="73.0" y="143.5" font-size="12" fill="#565b66" text-anchor="middle">초대받은 사람의</text>
+<text x="73.0" y="159.5" font-size="12" fill="#565b66" text-anchor="middle">브라우저</text>
+<rect x="178" y="60" width="148" height="130" rx="12" fill="none" stroke="#c2470f" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="190" y="82" font-size="13" fill="#a63c0c" text-anchor="start" font-weight="700">공개 주소</text>
+<rect x="188" y="94" width="128" height="84" rx="8" fill="#dcf8e6" stroke="#22834a" stroke-width="1.6"/>
+<text x="252.0" y="125.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">Tailscale Funnel</text>
+<text x="252.0" y="143.5" font-size="12" fill="#565b66" text-anchor="middle">https 주소로</text>
+<text x="252.0" y="159.5" font-size="12" fill="#565b66" text-anchor="middle">서버에 연결</text>
+<rect x="366" y="60" width="234" height="316" rx="12" fill="#f7f9ff" stroke="#2f62d0" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="378" y="82" font-size="13" fill="#2f62d0" text-anchor="start" font-weight="700">서버 (Oracle Cloud)</text>
+<rect x="380" y="104" width="206" height="60" rx="8" fill="#fdf0c8" stroke="#a8641a" stroke-width="1.6"/>
+<text x="483.0" y="131.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">웹 화면</text>
+<text x="483.0" y="149.5" font-size="12" fill="#565b66" text-anchor="middle">초대 코드로 가입하고 로그인</text>
+<rect x="380" y="196" width="206" height="76" rx="8" fill="#fdf0c8" stroke="#a8641a" stroke-width="1.6"/>
+<text x="483.0" y="223.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">PostgreSQL</text>
+<text x="483.0" y="241.5" font-size="12" fill="#565b66" text-anchor="middle">회원, 작업 대기열,</text>
+<text x="483.0" y="257.5" font-size="12" fill="#565b66" text-anchor="middle">보고서, 기록장</text>
+<rect x="380" y="304" width="206" height="56" rx="8" fill="#fdf0c8" stroke="#a8641a" stroke-width="1.6"/>
+<text x="483.0" y="329.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">매일 백업</text>
+<text x="483.0" y="347.5" font-size="12" fill="#565b66" text-anchor="middle">14일 동안 보관</text>
+<rect x="640" y="60" width="350" height="490" rx="12" fill="none" stroke="#27378c" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="652" y="82" font-size="13" fill="#27378c" text-anchor="start" font-weight="700">집 PC</text>
+<rect x="654" y="208" width="158" height="52" rx="8" fill="#dcf8e6" stroke="#22834a" stroke-width="1.6"/>
+<text x="733.0" y="231.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">SSH 터널</text>
+<text x="733.0" y="249.5" font-size="12" fill="#565b66" text-anchor="middle">집에서 서버로만 연결</text>
+<rect x="654" y="292" width="158" height="52" rx="8" fill="#dbe7fd" stroke="#2f62d0" stroke-width="1.6"/>
+<text x="733.0" y="315.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">검증 작업</text>
+<text x="733.0" y="333.5" font-size="12" fill="#565b66" text-anchor="middle">대기열에서 하나씩 처리</text>
+<rect x="654" y="376" width="158" height="52" rx="8" fill="#dbe7fd" stroke="#2f62d0" stroke-width="1.6"/>
+<text x="733.0" y="399.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">에이전트와 백테스트</text>
+<text x="733.0" y="417.5" font-size="12" fill="#565b66" text-anchor="middle">현재 코드 유지</text>
+<rect x="654" y="472" width="158" height="60" rx="8" fill="#dbe7fd" stroke="#2f62d0" stroke-width="1.6"/>
+<text x="733.0" y="499.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">시세 수집</text>
+<text x="733.0" y="517.5" font-size="12" fill="#565b66" text-anchor="middle">평일 18시 자동 수집</text>
+<rect x="846" y="346" width="134" height="92" rx="12" fill="#f7f9ff" stroke="#2f62d0" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="858" y="368" font-size="13" fill="#2f62d0" text-anchor="start" font-weight="700">그래픽카드</text>
+<rect x="856" y="376" width="114" height="52" rx="8" fill="#dbe7fd" stroke="#2f62d0" stroke-width="1.6"/>
+<text x="913.0" y="399.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">Qwen 모델</text>
+<text x="913.0" y="417.5" font-size="12" fill="#565b66" text-anchor="middle">현재 그대로 유지</text>
+<rect x="846" y="472" width="134" height="60" rx="8" fill="#dbe7fd" stroke="#2f62d0" stroke-width="1.6"/>
+<text x="913.0" y="499.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">시세 저장소</text>
+<text x="913.0" y="517.5" font-size="12" fill="#565b66" text-anchor="middle">집 밖에 두지 않음</text>
+<rect x="380" y="466" width="206" height="72" rx="8" fill="#f0f0ec" stroke="#77776f" stroke-width="1.6"/>
+<text x="483.0" y="491.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">자료 제공 기관</text>
+<text x="483.0" y="509.5" font-size="12" fill="#565b66" text-anchor="middle">공공데이터포털, 한국은행,</text>
+<text x="483.0" y="525.5" font-size="12" fill="#565b66" text-anchor="middle">DART, 한국투자증권</text>
+<path d="M128 136H186" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
+<path d="M318 136H378" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
+<path d="M483 166V194" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
+<path d="M483 274V302" fill="none" stroke="#3b7f5e" stroke-width="2" marker-end="url(#green)"/>
+<path d="M588 234H652" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
+<path d="M733 262V290" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
+<path d="M733 346V374" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
+<path d="M814 402H854" fill="none" stroke="#3b7f5e" stroke-width="2" marker-end="url(#green)" marker-start="url(#green)"/>
+<path d="M586 502H652" fill="none" stroke="#3b7f5e" stroke-width="2" marker-end="url(#green)"/>
+<path d="M812 510H844" fill="none" stroke="#3b7f5e" stroke-width="2" marker-end="url(#green)"/>
+<path d="M846 490H829V418H814" fill="none" stroke="#3b7f5e" stroke-width="2" marker-end="url(#green)"/>
+<rect x="10" y="222" width="316" height="172" rx="10" fill="#fafafa" stroke="#dcdce0" stroke-width="1.3"/>
+<rect x="26" y="238" width="26" height="15" rx="4" fill="#dbe7fd" stroke="#2f62d0" stroke-width="1.3"/>
+<text x="66" y="250" font-size="12" fill="#565b66" text-anchor="start">현재 그대로 유지</text>
+<rect x="26" y="262" width="26" height="15" rx="4" fill="#fdf0c8" stroke="#a8641a" stroke-width="1.3"/>
+<text x="66" y="274" font-size="12" fill="#565b66" text-anchor="start">집 PC에서 서버로 옮길 부분</text>
+<rect x="26" y="286" width="26" height="15" rx="4" fill="#dcf8e6" stroke="#22834a" stroke-width="1.3"/>
+<text x="66" y="298" font-size="12" fill="#565b66" text-anchor="start">새로 추가할 부분</text>
+<rect x="26" y="310" width="26" height="15" rx="4" fill="#f0f0ec" stroke="#77776f" stroke-width="1.3"/>
+<text x="66" y="322" font-size="12" fill="#565b66" text-anchor="start">외부 서비스</text>
+<path d="M26 345H52" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)"/>
+<text x="66" y="349" font-size="12" fill="#565b66" text-anchor="start">회원의 전략과 검증 결과</text>
+<path d="M26 371H52" fill="none" stroke="#3b7f5e" stroke-width="2" marker-end="url(#green)"/>
+<text x="66" y="375" font-size="12" fill="#565b66" text-anchor="start">ARBITER가 주고받는 데이터</text>
+</svg>
