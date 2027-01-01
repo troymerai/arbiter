@@ -447,6 +447,10 @@ class WebFlowTest {
         JdbcClient worker = as("arbiter_worker");
         long job = worker.sql("SELECT max(id) FROM verify_queue").query(Long.class).single();
         mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("끝날 때까지 약")));
+        worker.sql("UPDATE verify_queue SET status = 'running', stage = NULL, started_at = now() WHERE id = ?").param(job).update();
+        for (String path : List.of("/", "/verifications/" + job)) {  // 막 집어 가서 단계를 아직 적지 않은 몇 초
+            mvc.perform(get(path).session(one)).andExpect(status().isOk()).andExpect(content().string(containsString("분 남았어요")));
+        }
         worker.sql("UPDATE verify_queue SET status = 'running', stage = '보고서 작성 중', started_at = now() WHERE id = ?")
                 .param(job).update();
         mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("보고서 쓰기")))

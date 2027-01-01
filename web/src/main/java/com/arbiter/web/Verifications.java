@@ -31,9 +31,9 @@ class Verifications {
             return status.equals("queued") || status.equals("running");
         }
 
-        /** 지금 하는 단계의 순서. 아직 시작하지 않았으면 -1이다. */
+        /** 지금 하는 단계의 순서. 아직 시작하지 않았으면 -1이다. 막 시작해서 단계가 적히기 전에는 첫 단계로 본다. */
         public int step() {
-            return status.equals("running") ? STAGES.indexOf(stage) : -1;
+            return !status.equals("running") ? -1 : stage == null ? 0 : STAGES.indexOf(stage);
         }
 
         /** 회원에게 보일 멈춘 이유. 작업 PC 안의 오류 내용은 보이지 않는다. */
