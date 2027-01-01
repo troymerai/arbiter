@@ -58,7 +58,7 @@
 <rect x="380" y="466" width="206" height="72" rx="8" fill="#f0f0ec" stroke="#77776f" stroke-width="1.6"/>
 <text x="483.0" y="491.5" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">자료 제공 기관</text>
 <text x="483.0" y="509.5" font-size="12" fill="#565b66" text-anchor="middle">공공데이터포털, 한국은행,</text>
-<text x="483.0" y="525.5" font-size="12" fill="#565b66" text-anchor="middle">DART, 한국투자증권</text>
+<text x="483.0" y="525.5" font-size="12" fill="#565b66" text-anchor="middle">DART, 한국투자증권 등</text>
 <path d="M128 136H186" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
 <path d="M318 136H378" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
 <path d="M483 166V194" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
