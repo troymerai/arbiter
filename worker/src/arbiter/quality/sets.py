@@ -7,7 +7,8 @@ from dataclasses import dataclass
 
 import yaml
 
-from arbiter.agents.shapes import DEFECTS, BlindRebuttal, Interpretation
+from arbiter.agents.rule_shapes import Interpretation
+from arbiter.agents.shapes import DEFECTS, BlindRebuttal
 from arbiter.settings import REPO
 
 FOLDER = REPO / "quality"
@@ -98,6 +99,6 @@ def grade_interpretation(expect: dict | str, answer: Interpretation | None) -> l
         return [] if answer.rule is None and answer.unsupported else ["할 수 없는 조건인데 규칙을 만들었다"]
     if answer.rule is None:
         return ["규칙을 만들지 않았다"]
-    rule = answer.rule.model_dump(mode="json")
+    rule = answer.rule.model_dump(mode="json") | {"universe": answer.universe.model_dump(), "asks": bool(answer.questions)}
     return [f"{path}: {_at(rule, path.split('.'))} (정답 {want})" for path, want in expect.items()
             if not any(_fits(got, want) for got in _at(rule, path.split(".")))]

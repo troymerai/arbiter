@@ -10,12 +10,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 from arbiter.agents.graph import _check_list, prompt
-from arbiter.agents.shapes import WEAKNESS_KO, BlindRebuttal, Interpretation
+from arbiter.agents.shapes import WEAKNESS_KO, BlindRebuttal
+from arbiter.jobs.interpret import interpret
 from arbiter.llm.client import LLM, LLMFailure, Trace, ask
 from arbiter.quality import sets
 from arbiter.settings import DATA, load_config
 
 RESULTS = DATA / "quality"
+INTERPRET = "interpret.v2.yaml"
 
 
 class RamWatch:
@@ -64,8 +66,11 @@ def solve_pairs(llm: LLM, trace: Trace, items: list[sets.Item], log: Callable[[s
 
 def solve_interpret(llm: LLM, trace: Trace, log: Callable[[str], None] = print) -> dict:
     rows = []
-    for item in sets.load("interpret.v1.yaml")["items"]:
-        answer = _ask(llm, trace, "interpret", item["text"], Interpretation)
+    for item in sets.load(INTERPRET)["items"]:
+        try:
+            answer = interpret(llm, item["text"], [], trace)  # 웹에서 쓰는 것과 같은 길이다
+        except LLMFailure:
+            answer = None
         wrong = sets.grade_interpretation(item["expect"], answer)
         rows.append({"item": item["id"], "right": not wrong, "wrong": wrong,
                      "answer": None if answer is None else answer.model_dump(mode="json")})
@@ -99,13 +104,29 @@ def note_measured(out: dict, path: Path = sets.FOLDER / "measured.yaml") -> None
     s = out["pairs"]["summary"]
     path.write_text(
         "# 연습 12쌍을 마지막으로 잰 결과. arbiter-quality practice가 고쳐 쓴다. 손으로 고치지 않는다.\n"
-        f"measured_on: {dt.date.today()}\nagents: {prompts_mark()}\nmodel: {out['model']}\n"
+        f"measured_on: {dt.date.today()}\nagents: '{prompts_mark()}'\nmodel: {out['model']}\n"  # 숫자뿐인 지문도 글자다
         f"found: {s['found']}/{s['flawed']}\nfalse_alarms: {s['false_alarms']}/{s['clean']}\n",
         encoding="utf-8", newline="\n")
 
 
+def run_interpret(model: str | None) -> Path:
+    """말로 적은 전략 40개를 규칙으로 옮겨 본다."""
+    from arbiter.llm.server import running
+
+    begin = time.monotonic()
+    with running(model) as llm:
+        trace = Trace(f"quality-interpret-{llm.model}-{dt.datetime.now():%Y%m%d-%H%M%S}")
+        out = {"kind": "interpret", "model": llm.model, "set": INTERPRET, "interpret": solve_interpret(llm, trace)}
+    out |= {"calls": call_stats(trace.rows()), "minutes": round((time.monotonic() - begin) / 60, 1)}
+    print(json.dumps({"interpret": out["interpret"]["summary"], "calls": out["calls"], "minutes": out["minutes"]},
+                     ensure_ascii=False))
+    return store("interpret", out["model"], out)
+
+
 def run(kind: str, model: str | None, pairs: int | None = None) -> Path:
-    """kind: compare(해석 10개와 연습 문제 앞 6쌍), practice(연습 전체), test(시험 전체)."""
+    """kind: compare(해석 40개와 연습 문제 앞 6쌍), practice(연습 전체), test(시험 전체)."""
+    if kind == "interpret":
+        return run_interpret(model)
     from arbiter.llm.memory import available_mib
     from arbiter.llm.server import running
 

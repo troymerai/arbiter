@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from arbiter.agents.shapes import DEFECTS, BlindRebuttal, Interpretation
+from arbiter.agents.rule_shapes import Interpretation
+from arbiter.agents.shapes import DEFECTS, BlindRebuttal
 from arbiter.quality import sets
 from arbiter.quality.run import call_stats, solve_pairs
 from tests.fake_llm import FakeLLM
@@ -87,3 +88,16 @@ def test_agents_were_measured_after_the_last_change():
     path = sets.FOLDER / "measured.yaml"
     assert path.exists(), "아직 한 번도 재지 않았다"
     assert sets.load(path.name)["agents"] == prompts_mark()
+
+
+def test_a_mark_made_only_of_digits_stays_text(tmp_path, monkeypatch):
+    """지문이 8334처럼 숫자뿐이면 YAML이 수로 읽어서, 방금 재고도 안 쟀다고 나왔다."""
+    import yaml
+
+    from arbiter.jobs import verify
+    from arbiter.quality.run import note_measured
+
+    monkeypatch.setattr(verify, "prompts_mark", lambda: "8334")
+    note_measured({"model": "m", "pairs": {"summary": {"found": 12, "flawed": 12, "false_alarms": 0, "clean": 12}}},
+                  tmp_path / "m.yaml")
+    assert yaml.safe_load((tmp_path / "m.yaml").read_text(encoding="utf-8"))["agents"] == "8334"

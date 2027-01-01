@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>채점지</title>
+<style>
+:root { color-scheme: light dark; --line: #8884; --ok: #18794e; --bad: #c0362c; }
+body { font: 16px/1.7 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 0 1rem 6rem; }
+header { position: sticky; top: 0; background: Canvas; border-bottom: 1px solid var(--line); padding: .7rem 0; display: flex;
+  flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
+section { border-bottom: 1px solid var(--line); padding: 1rem 0 1.6rem; } h2 { font-size: 1rem; }
+pre { white-space: pre-wrap; font: inherit; margin: 0; } .claim { border-left: 3px solid #2370cd; padding-left: .8rem; }
+button { font: inherit; padding: .5rem 1.3rem; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit;
+  cursor: pointer; margin-right: .6rem; } .pick { margin-top: .8rem; }
+button.on[value="맞음"] { background: var(--ok); color: #fff; } button.on[value="틀림"] { background: var(--bad); color: #fff; }
+</style></head><body>
+<h1>채점지</h1><p>{{question}}</p>
+<p>누르면 바로 저장되고, 닫았다가 같은 브라우저로 다시 열어도 남아 있습니다. 정답 참고는 스스로 생각해 본 뒤에 여세요.</p>
+<header><b id="count"></b><button id="save" disabled>결과 파일 저장</button></header>
+{{blocks}}
+<p id="short" hidden>파일 대신 이 줄을 복사해 보내도 됩니다. 1번부터 차례로 O는 맞음, X는 틀림입니다.<br><b style="word-break:break-all"></b></p>
+<script>
+const name = '{{name}}', all = [...document.querySelectorAll('section')];
+let kept = {};
+try { kept = JSON.parse(localStorage.getItem(name) || '{}'); } catch { /* 저장이 막힌 화면에서도 채점은 된다 */ }
+const show = () => {
+  for (const s of all) for (const b of s.querySelectorAll('.pick button')) b.classList.toggle('on', kept[s.dataset.case] === b.value);
+  const n = Object.keys(kept).length;
+  document.getElementById('count').textContent = `${n} / ${all.length} 채점함`;
+  document.getElementById('save').disabled = n < all.length;
+  const short = document.getElementById('short');
+  short.hidden = n < all.length;
+  short.querySelector('b').textContent = all.map((s) => (kept[s.dataset.case] === '맞음' ? 'O' : 'X')).join('');
+};
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('section');
+  if (s && e.target.value) {
+    kept[s.dataset.case] = e.target.value;
+    try { localStorage.setItem(name, JSON.stringify(kept)); } catch { /* 위와 같다 */ }
+    show();
+  }
+});
+document.getElementById('save').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(kept, null, 1)], {type: 'application/json'}));
+  a.download = `${name}-human.json`; a.click();
+};
+show();
+</script></body></html>
