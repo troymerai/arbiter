@@ -56,6 +56,12 @@ powershell -ExecutionPolicy Bypass -File ops\start.ps1
 
 웹과 검증 작업 프로그램이 각각 `ARBITER 웹`, `ARBITER 검증` 창으로 켜지고 브라우저에 `http://127.0.0.1:8710`이 열립니다. 처음이면 `ARBITER 웹` 창에 나온 초대 코드로 가입합니다.
 
+비밀번호를 잊으면 아래 명령으로 일회용 코드를 만들어 로그인 화면의 '비밀번호를 잊었어요'에 적습니다. 다른 회원의 코드는 웹의 더 보기 메뉴에서도 만들 수 있습니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ops\reset-code.ps1
+```
+
 종료하려면 두 창을 닫습니다. PC를 다시 켠 뒤나 코드를 바꾼 뒤에는 4번만 다시 하면 됩니다. 켜져 있던 창은 닫고 새로 켭니다.
 
 ## 재무와 수급 전략까지 쓰기
