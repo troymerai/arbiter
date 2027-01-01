@@ -1,10 +1,8 @@
 <!doctype html>
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('초대 코드 발급', 'more', ~{::main})}">
-<main>
-<div class="band"><div class="w"><h1>초대 코드 발급</h1><p class="sub">초대 코드는 한 명만 사용할 수 있으며, 발급 후 7일간 유효합니다.</p></div></div>
-<div class="w"><div class="form">
+<main class="solo"><div class="form">
+  <h1>초대 코드 발급</h1><p class="sub">초대 코드는 한 명만 사용할 수 있으며, 발급 후 7일간 유효합니다.</p>
   <div class="warn-box" th:if="${code}" role="status">발급된 코드: <code th:text="${code}"></code><br><span class="sub sm">다시 확인할 수 없으니 지금 복사해 주세요.</span></div>
   <form th:action="@{/invites}" method="post"><label class="check"><input type="checkbox" name="team" value="true"> 팀원 권한 부여 (초대 코드 발급 가능)</label><button class="go">발급</button></form>
-</div></div>
-</main>
+</div></main>
 </html>

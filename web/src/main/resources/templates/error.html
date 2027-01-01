@@ -1,7 +1,7 @@
 <!doctype html>
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${status == 404 ? '페이지를 찾을 수 없습니다' : '일시적인 오류가 발생했습니다'}, '', ~{::main})}">
-<main>
-<div class="band"><div class="w"><h1 th:text="${status == 404 ? '페이지를 찾을 수 없습니다' : '일시적인 오류가 발생했습니다'}"></h1><p class="sub" th:text="${status == 404 ? '주소가 잘못되었거나 접근할 수 없는 페이지입니다.' : '잠시 후 다시 시도해 주세요.'}"></p></div></div>
-<div class="w"><p><a class="link" th:href="@{/}">내 전략으로 이동</a></p></div>
-</main>
+<main class="solo"><div class="form">
+  <h1 th:text="${status == 404 ? '페이지를 찾을 수 없습니다' : '일시적인 오류가 발생했습니다'}"></h1><p class="sub" th:text="${status == 404 ? '주소가 잘못되었거나 접근할 수 없는 페이지입니다.' : '잠시 후 다시 시도해 주세요.'}"></p>
+  <p class="soon"><a class="link" th:href="@{/}">내 전략으로 이동</a></p>
+</div></main>
 </html>

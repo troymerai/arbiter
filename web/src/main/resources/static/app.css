@@ -12,7 +12,7 @@
   src: url(fonts/PretendardVariable.woff2) format('woff2'); }
 * { box-sizing: border-box; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip; word-break: keep-all; overflow-wrap: anywhere;
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); overflow-x: clip; word-break: keep-all; overflow-wrap: anywhere;
   font: 400 16px/1.55 'Apple SD Gothic Neo', 'Pretendard Variable', Pretendard, -apple-system, 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
 h1, h2, h3, p, ul, ol, dl, dd, figure, blockquote, fieldset { margin: 0; padding: 0; } ul, ol { list-style: none; } fieldset { border: 0; }
 h2 { font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; } h3 { font-size: 14px; font-weight: 600; color: var(--sub); }
@@ -55,6 +55,7 @@ nav a[aria-current], nav a:hover { color: #fff; } nav svg { display: none; }
 .band .w { padding-top: 28px; padding-bottom: 32px; }
 .band h1 { font-size: clamp(28px, 4vw, 36px); line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
 .band .h20 { font-size: 20px; } .band h1 + .sub { margin-top: 10px; }
+main { flex: 1 0 auto; }                                  /* 내용이 짧아도 아래쪽 안내는 창 맨 아래에 붙는다 */
 main > .w { padding-top: 44px; padding-bottom: 64px; display: grid; gap: 56px; }
 .two { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 56px; }
 .two.half { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stack { display: grid; gap: 48px; align-content: start; }
@@ -173,6 +174,11 @@ textarea { width: 100%; min-height: 132px; resize: vertical; border: 0; border-r
 .field { width: 100%; height: 48px; border: 1px solid var(--line); border-radius: 8px; background: transparent; padding: 0 14px; font-size: 16px; }
 .go { width: 100%; min-height: 52px; margin-top: 14px; border-radius: 8px; background: var(--brand); color: var(--on); font-weight: 700; font-size: 17px; text-align: center; }
 .warn-box { padding: 16px 20px; border-radius: 12px; background: var(--soft); margin-bottom: 8px; } .warn-box b { font-weight: 600; } .warn-box code { font-size: 17px; }
+/* 로그인처럼 할 일이 하나뿐인 화면은 가운데에 둔다 */
+.solo { display: grid; align-content: center; justify-items: center; padding: 24px 20px 40px; }
+.solo .form { width: 100%; } .solo h1 { font-size: 30px; line-height: 1.25; letter-spacing: -.02em; text-align: center; }
+.solo h1 + .sub { margin-top: 10px; text-align: center; } .solo form { margin-top: 24px; } .solo .warn-box { margin: 24px 0 -8px; } .solo form .warn-box { margin: 0 0 8px; }
+.solo .soon { text-align: center; }
 .form { max-width: 440px; } .form .ask { padding: 10px 0; } .form .ask > label { font-size: 15px; margin-bottom: 6px; }
 .check { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; } .check input { width: 20px; height: 20px; accent-color: var(--brand); margin: 0; }
 .code { background: var(--soft); color: var(--ink); border: 1px solid var(--line); font: 14px/1.5 Consolas, monospace; margin: 0 0 4px; }
@@ -235,4 +241,4 @@ footer .w { padding-top: 20px; padding-bottom: 28px; display: flex; justify-cont
   th, td { font-size: 14px; padding-left: 6px; } .cr :is(th, td) { padding: 12px 0; font-size: 13px; } .cr thead th { font-size: 11.5px; letter-spacing: -.03em; } .cr th:first-child { width: 22%; } .seg button { padding: 0 11px; } .sw { padding: 16px; }
 }
 @media (min-width: 641px) { nav .phone { display: none; } }
-@media print { header nav, .icons, .cta, footer, .acts, .seg { display: none; } .band { print-color-adjust: exact; } }
+@media print { body { display: block; } header nav, .icons, .cta, footer, .acts, .seg { display: none; } .band { print-color-adjust: exact; } }
