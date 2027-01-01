@@ -9,9 +9,9 @@ import numpy as np
 import polars as pl
 from psycopg.types.json import Jsonb
 
-from arbiter.contracts import Mark, MarketFlows, MarketPage, PageRow, SectorTable, StateRow
+from arbiter.contracts import Gauge, HeatMap, Mark, MarketFlows, MarketPage, PageRow, SectorTable, StateRow
 from arbiter.market_now import numbers as n
-from arbiter.market_now.data import Now, group_etfs
+from arbiter.market_now.data import Now, group_etfs, heat_stocks
 from arbiter.settings import load_config
 
 SPANS = {"1일": 1, "1주": 5, "1개월": 20}
@@ -74,6 +74,46 @@ def sector_tables(now: Now, cfg: dict) -> list[SectorTable]:
     return out
 
 
+def _lines(table: pl.DataFrame) -> dict[str, np.ndarray]:
+    """종목마다 첫날을 1로 놓은 수정 주가."""
+    step = pl.when(pl.col("base") > 0).then(pl.col("close") / pl.col("base")).otherwise(1.0)
+    made = table.sort("code", "date").with_columns(line=step.cum_prod().over("code"))
+    return {code: np.array(x) for code, x in made.group_by("code", maintain_order=True).agg("line").iter_rows()}
+
+
+def heat_maps(now: Now, cfg: dict) -> list[HeatMap]:
+    """업종마다 큰 종목. 업종 이름을 아직 받지 못한 종목은 기타로 묶는다."""
+    plain = lambda name: re.sub(r"[·,\s]", "", name)  # noqa: E731
+    big = heat_stocks(now.stocks, cfg["heat"]["count"])
+    lines = _lines(now.stocks.filter(pl.col("code").is_in(big["code"].implode())))
+    out = []
+    for market, ko in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥")):
+        known, sizes, found = {plain(x): x for x in cfg["sectors"][ko].values()}, {}, {}
+        for code, name, mcap in big.filter(pl.col("market") == market).select("code", "name", "mcap").iter_rows():
+            said = now.industries.get(code, "")
+            sector = known.get(plain(said), said or "기타")
+            sizes[sector] = sizes.get(sector, 0) + mcap
+            found.setdefault(sector, []).append([name, won(mcap)[1:], *_moves(lines[code], HALF)])
+        out.append(HeatMap(market=ko, sectors={k: found[k] for k in sorted(found, key=lambda k: -sizes[k])}))
+    return out
+
+
+def gauge(title: str, text: str, table: pl.DataFrame, digits: int = 2) -> Gauge | None:
+    """해마다 약 252번 나오는 지표 하나."""
+    rows = table.sort("date").select("date", "value").rows()
+    if len(rows) < 2:
+        return None
+    say = lambda x, sign="": f"{round(x, digits) + 0.0:{sign}.{digits}f}"  # noqa: E731
+    (_, last), (_, earlier) = rows[-1], rows[-2]
+    return Gauge(title=title, text=text, as_of=rows[-1][0], value=say(last), change=say(last - earlier, "+"),
+                 before=[[ko, say(rows[-1 - k][1])] for ko, k in (("1주 전", 5), ("1개월 전", 20), ("1년 전", n.YEAR))
+                         if len(rows) > k], line=rows[-n.YEAR - 1:])
+
+
+STRESS = ("금융 스트레스 지수",
+          "미국 금융조사국이 신용, 주식, 변동성 등 33개 지표로 계산합니다. 0보다 높으면 평소보다 불안합니다.")
+
+
 def breadth_text(index: float, usual: float) -> str:
     gap = index - usual
     head = f"최근 1개월 코스피 {pct(index)}, 코스피 종목의 중앙값 {pct(usual)}"
@@ -87,10 +127,7 @@ def breadth_text(index: float, usual: float) -> str:
 def etf_rows(now: Now, cfg: dict) -> tuple[list[list[str]], list[PageRow]]:
     """묶음마다 시가총액이 가장 큰 ETF 하나와, 1개월 수익률과 거래대금 순위."""
     etf = cfg["etf"]
-    line = (now.etfs.sort("code", "date").with_columns(
-        line=pl.when(pl.col("base") > 0).then(pl.col("close") / pl.col("base")).otherwise(1.0).cum_prod().over("code"))
-        .group_by("code", maintain_order=True).agg("line"))
-    lines = {code: np.array(x) for code, x in line.iter_rows()}
+    lines = _lines(now.etfs)
     today = now.etfs.filter(pl.col("date") == now.as_of)
     rows = [[code, group, name, *_moves(lines[code])] for code, group, name in group_etfs(now.etfs, etf)]
     big = today.filter((pl.col("mcap") >= etf["rank_mcap"]) & ~pl.col("name").str.contains(etf["not"]))
@@ -184,7 +221,8 @@ def build(now: Now, conn) -> MarketPage:
         mood_items=items, mood_method=METHOD,
         mood_line=[(d, round(float(x), 1), round(y, 1)) for d, x, y in zip(mood["date"], score, smooth, strict=True)][show],
         indexes=index_rows, breadth=rows, breadth_text=breadth_text(n.change(close, 20), today["month"]),
-        sectors=sector_tables(now, cfg), etfs=etfs, etf_ranks=ranks,
+        sectors=sector_tables(now, cfg), heat=heat_maps(now, cfg),
+        abroad=[x for x in [gauge(*STRESS, now.abroad.filter(pl.col("name") == "stress"))] if x], etfs=etfs, etf_ranks=ranks,
         states=names, state_counts=counts, strategies=strategies, strategies_period=period)
 
 

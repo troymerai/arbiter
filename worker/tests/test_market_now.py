@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import sys
 from types import SimpleNamespace
 
+import httpx
 import numpy as np
 import polars as pl
 import psycopg
@@ -86,6 +88,54 @@ def test_page_has_every_part_and_no_strategy_result_after_2025(now, made):
     assert page.build(now, conn).strategies == made.strategies
 
 
+def test_heat_map_puts_big_common_stocks_under_our_sector_names(now, made):
+    names = [set(CFG["sectors"][m.market].values()) | {"기타"} for m in made.heat]
+    assert [m.market for m in made.heat] == ["코스피", "코스닥"]
+    assert all(set(m.sectors) <= known for m, known in zip(made.heat, names, strict=True))  # 증권사의 '전기·전자'도 우리 이름으로 모인다
+    tiles = [t for m in made.heat for rows in m.sectors.values() for t in rows]
+    today = now.stocks.filter(pl.col("date") == now.as_of)
+    some = today.filter(pl.col("name") == tiles[0][0]).row(0, named=True)
+    assert tiles[0][1] == page.won(some["mcap"])[1:] and tiles[0][2] == page.pct(some["close"] / some["base"] - 1)
+    few = data.heat_stocks(now.stocks, 3)
+    assert few.group_by("market").len()["len"].to_list() == [3, 3] and few["code"].str.ends_with("0").all()
+
+
+def test_us_stress_has_its_own_date_and_korean_mood_ignores_it(now, made):
+    (got,) = made.abroad
+    assert got.as_of == now.abroad["date"].max() and [x[0] for x in got.before] == ["1주 전", "1개월 전", "1년 전"]
+    assert float(got.value) == pytest.approx(got.line[-1][1], abs=0.006) and len(got.line) == n.YEAR + 1
+    bare = page.build(data.Now(**{**vars(now), "abroad": now.abroad.clear(), "industries": {}}), FakeConn(now))
+    assert bare.abroad == [] and bare.mood == made.mood and {k for m in bare.heat for k in m.sectors} == {"기타"}
+
+
+def test_industry_is_asked_once_and_its_price_is_thrown_away(tmp_path):
+    asked = []
+
+    def get(path, tr, **ask):
+        asked.append(ask["FID_INPUT_ISCD"])
+        return {"output": {"bstp_kor_isnm": "" if asked[-1] == "000030" else "금융 ", "stck_prpr": "12345"}}
+
+    kis = SimpleNamespace(get=get)
+    assert collect.industries(["000010", "000020", "000030"], kis, tmp_path) == []
+    assert collect.industries(["000010", "000020", "000030"], kis, tmp_path) == []
+    assert asked == ["000010", "000020", "000030", "000030"]  # 이름이 비어 온 종목만 다음에 다시 묻는다
+    text = (tmp_path / "industries.json").read_text(encoding="utf-8")
+    assert json.loads(text) == {"000010": "금융", "000020": "금융"} and "12345" not in text
+
+
+def test_stress_file_is_read_and_a_broken_one_keeps_the_old(tmp_path):
+    at = lambda *d: int(dt.datetime(*d, tzinfo=dt.UTC).timestamp() * 1000)  # noqa: E731
+    good = {"OFRFSI": {"data": [[at(2023, 12, 29), 1.0], [at(2026, 12, 28), -2.5], [at(2026, 12, 29), None], [at(2026, 12, 30), -2.377]]}}
+    answer = lambda body: httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=body)))  # noqa: E731
+    assert collect.stress(tmp_path, answer(good)) == 2
+    kept = pl.read_parquet(tmp_path / "abroad.parquet").rows()
+    assert kept == [(dt.date(2026, 12, 28), "stress", -2.5), (dt.date(2026, 12, 30), "stress", -2.377)]
+    for bad in ({}, {"OFRFSI": {"data": []}}, {"OFRFSI": {"data": [["x", 1]]}}):
+        with pytest.raises(CollectError):
+            collect.stress(tmp_path, answer(bad))
+    assert pl.read_parquet(tmp_path / "abroad.parquet").rows() == kept
+
+
 def test_flows_wait_until_every_index_has_come(now, made):
     flows = page.build_flows(now, made)
     assert set(flows.sectors["코스피"]) == {r[0] for r in made.sectors[0].rows} and len(flows.etfs) == len(ETFS) - 1
@@ -161,6 +211,8 @@ def test_refresh_stores_the_page_and_tells_once(now, monkeypatch):
     monkeypatch.setattr(data, "load", lambda day: days["now"])
     monkeypatch.setattr(collect, "gauges", lambda day: asked.append(day))
     monkeypatch.setattr(collect, "run", lambda *a, **k: [])
+    monkeypatch.setattr(collect, "stress", lambda: 0)
+    monkeypatch.setattr(collect, "industries", lambda codes, kis: [])
     run = lambda **k: refresh.refresh(lambda m: None, tell=lambda conn, text, changed: told.append((text, changed)), **k)  # noqa: E731
     assert run() == [] and told == []  # 견줄 날이 없으면 알리지 않는다
     owner.execute("UPDATE market_pages SET page = jsonb_set(page, '{state}', '\"다른 국면\"') WHERE as_of = %s", (days["now"].as_of,))

@@ -28,6 +28,7 @@ services:
       SERVER_ADDRESS: 0.0.0.0                          # 상자 안쪽 주소. 바깥으로는 아래 ports만 열린다
       SERVER_SERVLET_SESSION_COOKIE_SECURE: ${COOKIE_SECURE:-true}
       ARBITER_MARKET_FLOWS: "false"                    # 투자자별 수급은 약관 때문에 밖에 보이지 않게 한다 (docs/deploy.md)
+      ARBITER_VIX_URL: ""                              # VIX는 Cboe의 허락 없이 밖에 보이지 않게 한다 (docs/deploy.md)
       SERVER_FORWARD_HEADERS_STRATEGY: framework       # 터널이 붙여 주는 https 표시를 믿는다
       TZ: Asia/Seoul
     ports: ["127.0.0.1:${WEB_PORT:-8710}:8710"]

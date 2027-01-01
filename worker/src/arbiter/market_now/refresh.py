@@ -7,6 +7,7 @@ from collections.abc import Callable
 import psycopg
 
 from arbiter.beats import beat
+from arbiter.collect.kis import Kis
 from arbiter.collect.public_data import CollectError
 from arbiter.contracts import MarketPage
 from arbiter.market_now import collect, data, page
@@ -29,16 +30,19 @@ def refresh(log: Callable[[str], None] = print, *, again: bool = True,
         if conn.execute("SELECT to_regclass('market_pages')").fetchone()[0] is None:
             log("시장 상태 표가 아직 없습니다. 웹을 다시 켜면 생깁니다")
             return []
-        done = conn.execute("SELECT flows IS NOT NULL FROM market_pages WHERE as_of = %s", (day,)).fetchone()
-        if done and (done[0] or not have_key) and not again:
+        done = conn.execute("SELECT flows IS NOT NULL, page->'heat' IS NOT NULL FROM market_pages WHERE as_of = %s",
+                            (day,)).fetchone()
+        if done and done[1] and (done[0] or not have_key) and not again:  # 히트맵이 생기기 전의 화면은 다시 만든다
             return []
-        try:
-            collect.gauges(day)
-        except CollectError as exc:
-            problems.append(str(exc))
+        for ask in (lambda: collect.gauges(day), collect.stress):
+            try:
+                ask()
+            except CollectError as exc:
+                problems.append(str(exc))
         if have_key:
-            problems += collect.run(day, data.flow_etfs(data.load(day).etfs, load_config("market_now.yaml")["etf"]),
-                                    log=log, again=again)
+            kis, cfg, now = Kis(), load_config("market_now.yaml"), data.load(day)
+            problems += collect.run(day, data.flow_etfs(now.etfs, cfg["etf"]), kis, log=log, again=again)
+            problems += collect.industries(data.heat_stocks(now.stocks, cfg["heat"]["count"])["code"].to_list(), kis)
         now = data.load(day)
         made = page.build(now, conn)
         flows = page.build_flows(now, made)

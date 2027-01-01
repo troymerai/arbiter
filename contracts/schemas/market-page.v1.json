@@ -2,6 +2,101 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:arbiter:market-page.v1.json",
   "$defs": {
+    "Gauge": {
+      "additionalProperties": false,
+      "description": "한국 시장과 날짜가 다른 지표 하나. 기준일을 저마다 적는다.",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "change": {
+          "title": "Change",
+          "type": "string"
+        },
+        "before": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Before",
+          "type": "array"
+        },
+        "line": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Line",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "text",
+        "as_of",
+        "value",
+        "change",
+        "before",
+        "line"
+      ],
+      "title": "Gauge",
+      "type": "object"
+    },
+    "HeatMap": {
+      "additionalProperties": false,
+      "description": "업종 히트맵. 네모의 크기는 시가총액, 색은 등락률이다. 종목은 시가총액이 큰 차례다.",
+      "properties": {
+        "market": {
+          "title": "Market",
+          "type": "string"
+        },
+        "sectors": {
+          "additionalProperties": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "title": "Sectors",
+          "type": "object"
+        }
+      },
+      "required": [
+        "market",
+        "sectors"
+      ],
+      "title": "HeatMap",
+      "type": "object"
+    },
     "Mark": {
       "additionalProperties": false,
       "description": "점수 하나. score는 0~100이고 막대의 길이로 쓴다.",
@@ -268,6 +363,29 @@
         "$ref": "#/$defs/SectorTable"
       },
       "title": "Sectors",
+      "type": "array"
+    },
+    "heat": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/HeatMap"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Heat"
+    },
+    "abroad": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Gauge"
+      },
+      "title": "Abroad",
       "type": "array"
     },
     "etfs": {

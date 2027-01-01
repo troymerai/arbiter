@@ -6,8 +6,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import polars as pl
@@ -36,6 +37,17 @@ class Now:
     gauges: pl.DataFrame         # date, name, value
     index_flows: pl.DataFrame    # date, code, foreign, institution, person (원)
     etf_flows: pl.DataFrame
+    abroad: pl.DataFrame         # date, name, value
+    industries: dict[str, str] = field(default_factory=dict)   # 종목코드와 업종 이름
+
+
+COMMON = pl.col("code").str.ends_with("0") & ~pl.col("name").str.contains("스팩")   # 우선주와 스팩은 뺀다
+
+
+def heat_stocks(stocks: pl.DataFrame, count: int) -> pl.DataFrame:
+    """시장마다 시가총액이 큰 보통주."""
+    today = stocks.filter((pl.col("date") == stocks["date"].max()) & pl.col("market").is_in(["KOSPI", "KOSDAQ"]) & COMMON)
+    return today.sort(["mcap", "code"], descending=[True, False]).group_by("market", maintain_order=True).head(count)
 
 
 def _prices(dataset: str, days: list[dt.date]) -> pl.DataFrame:
@@ -83,10 +95,15 @@ def load(as_of: dt.date | None = None, folder: Path = FOLDER) -> Now:
         kospi.append(_indexes([d for d in index if d >= new]).filter(
             (pl.col("group") == "KOSPI시리즈") & (pl.col("name") == "코스피")).select("date", "close"))
 
-    def kept(name: str) -> pl.DataFrame:
+    def kept(name: str, empty: pl.DataFrame | None = None) -> pl.DataFrame:
         path = folder / f"{name}.parquet"
-        return (pl.read_parquet(path) if path.exists() else empty_flows()).filter(pl.col("date") <= as_of)
+        return (pl.read_parquet(path) if path.exists() else empty_flows() if empty is None else empty).filter(
+            pl.col("date") <= as_of)
+
+    names = folder / "industries.json"
 
     return Now(as_of, pl.concat(kospi).sort("date"), _indexes(index[-INDEX_DAYS:]),
                pl.concat([old, *([_prices("stock", fresh)] if fresh else [])]), _prices("etf", etf[-ETF_DAYS:]),
-               kept("gauges"), kept("index_flows"), kept("etf_flows"))
+               kept("gauges"), kept("index_flows"), kept("etf_flows"),
+               kept("abroad", pl.DataFrame(schema={"date": pl.Date, "name": pl.String, "value": pl.Float64})),
+               json.loads(names.read_text(encoding="utf-8")) if names.exists() else {})

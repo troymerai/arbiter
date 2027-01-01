@@ -27,6 +27,10 @@
         <tbody><tr th:each="k : ${ {'1일', '1주', '1개월', '올해'} }"><th scope="row" th:text="${k}"></th><td th:class="${@words.tone(x[kStat.index + 2])}" th:text="${x[kStat.index + 2]}"></td><th:block
           th:if="${f != null}"><td th:each="i : ${ {1, 2, 3} }" th:with="v=${kStat.index < 3 ? f[kStat.index][i] : ''}" th:class="${@words.tone(v)}" th:text="${v}"></td></th:block></tr></tbody></table></article></div>
     <p class="soon" th:if="${flows != null}" th:text="'순매수 금액이며 자사주 매입 같은 기타법인 거래는 표시하지 않습니다. ' + ${flows.trend_note}"></p></section>
+  <section th:if="${vix or !#lists.isEmpty(abroad)}"><h2>미국 시장</h2><p class="sub">국내 시장과 발표 시점이 달라 지표마다 기준일을 표시합니다.</p>
+    <div class="cards duo"><article th:if="${vix}" data-load="/market/vix"><div class="head"><h3>VIX</h3></div><p class="sub" role="status">불러오는 중입니다.</p></article>
+      <article th:each="x : ${abroad}"><th:block th:replace="~{::gauge(${x})}"></th:block></article></div>
+    <p class="soon" th:if="${vix}">VIX © Cboe Exchange, Inc.</p></section>
   <section><h2>공포·탐욕 지수</h2><div class="two half">
     <div><div class="key"><span>지수</span><span>20일 평균</span></div>
       <div class="chart" data-height="340" data-unit="0" data-range="[0,100]" data-title="공포·탐욕 지수" data-names='["지수","20일 평균"]' th:attr="data-equity=${moodLine}"></div></div>
@@ -37,12 +41,20 @@
       <div class="split" aria-hidden="true"><i class="u" th:attr="data-grow=${x[1]}"></i><i class="z" th:attr="data-grow=${x[2]}"></i><i class="d" th:attr="data-grow=${x[3]}"></i></div>
       <dl><div><dt>상승</dt><dd class="up" th:text="${x[1]}"></dd></div><div><dt>보합</dt><dd th:text="${x[2]}"></dd></div><div><dt>하락</dt><dd class="down" th:text="${x[3]}"></dd></div><div><dt>1년 신고가</dt><dd
         th:text="${x[4]}"></dd></div><div><dt>1년 신저가</dt><dd th:text="${x[5]}"></dd></div><div><dt>200일 평균 상회</dt><dd th:text="${x[6]}"></dd></div></dl></div></div></section>
-  <section><h2>업종별 수익률<th:block th:if="${flows != null}">과 수급</th:block></h2><p class="sub">최근 6개월 수익률이 높은 순서입니다.<th:block th:if="${flows != null}"> 수급은 최근 1주 순매수 금액입니다.</th:block></p>
+  <section class="sectors"><div class="head"><h2>업종별 수익률<th:block th:if="${flows != null}">과 수급</th:block></h2><div class="tools" th:if="${heat != null}" hidden>
+      <div class="seg" role="group" aria-label="시장" data-for="map"><button type="button" data-market="0" aria-pressed="true">코스피</button><button type="button" data-market="1" aria-pressed="false">코스닥</button></div>
+      <div class="seg" role="group" aria-label="기간" data-for="map"><button type="button" data-span="0" aria-pressed="true">1일</button><button type="button" data-span="1" aria-pressed="false">1주</button><button
+        type="button" data-span="2" aria-pressed="false">1개월</button><button type="button" data-span="3" aria-pressed="false">6개월</button></div>
+      <div class="seg" role="group" aria-label="보기"><button type="button" data-view="map" aria-pressed="true">히트맵</button><button type="button" data-view="table" aria-pressed="false">표</button></div></div></div>
+    <div class="map-view" th:if="${heat != null}" hidden><div class="map" th:attr="data-heat=${heat}"></div>
+      <div class="legend" aria-hidden="true"></div>
+      <p class="soon">네모 크기는 시가총액, 색은 등락률입니다. 시가총액 상위 250종목이며 우선주는 제외했습니다. 업종 이름을 누르면 업종 지수의 수익률<th:block th:if="${flows != null}">과 수급</th:block>이 나옵니다.</p></div>
+    <div class="table-view"><p class="sub">최근 6개월 수익률이 높은 순서입니다.<th:block th:if="${flows != null}"> 수급은 최근 1주 순매수 금액입니다.</th:block></p>
     <div class="two half"><div th:each="t : ${page.sectors}"><h3 th:text="${t.market}"></h3><div class="scroll" tabindex="0" role="region" th:attr="aria-label=${t.market} + ' 업종별 수익률'"><table class="tint">
       <thead><tr><th>업종</th><th>6개월</th><th>1개월</th><th>1주</th><th>1일</th><th:block th:if="${flows != null}"><th>외국인</th><th>기관</th><th>개인</th><th>수급 흐름</th></th:block></tr></thead>
       <tbody><tr th:each="x : ${t.rows}" th:with="f=${flows == null ? null : flows.sectors[t.market][x[0]]}"><th scope="row"><i th:text="${x[5]}"></i><th:block th:text="${x[0]}"></th:block></th><td
-        th:each="i : ${ {4, 3, 2, 1} }" th:text="${x[i]}"></td><th:block th:if="${flows != null}"><td th:each="i : ${ {0, 1, 2, 3} }" th:text="${f == null ? '-' : f[i]}"></td></th:block></tr></tbody></table></div></div></div></section>
-  <div class="two right">
+        th:each="i : ${ {4, 3, 2, 1} }" th:text="${x[i]}"></td><th:block th:if="${flows != null}"><td th:each="i : ${ {0, 1, 2, 3} }" th:text="${f == null ? '-' : f[i]}"></td></th:block></tr></tbody></table></div></div></div></div></section>
+  <div class="two right etf">
     <section><h2>대표 ETF</h2><p class="sub">분류별로 시가총액이 가장 큰 ETF입니다.<th:block th:if="${flows != null}"> 수급은 최근 1주 순매수 금액입니다.</th:block></p>
       <div class="scroll" tabindex="0" role="region" aria-label="대표 ETF"><table class="tint">
       <thead><tr><th>ETF</th><th>1개월</th><th>1주</th><th>1일</th><th:block th:if="${flows != null}"><th>외국인</th><th>기관</th><th>개인</th></th:block></tr></thead>
@@ -59,7 +71,13 @@
       <tbody><tr th:each="x : ${page.strategies}"><th scope="row"><a th:href="@{/strategies/{id}/report(id=${x.strategy_id})}"><span class="tag" th:replace="~{parts :: tag(${x.verdict})}"></span><b th:text="${x.name}"></b></a></th><td
         th:each="v : ${x.cells}" th:text="${v}"></td></tr></tbody></table></div></section>
 </div>
-<div th:remove="all"><div th:fragment="rank(name, when, rows)"><h3><th:block th:text="${name}"></th:block> <small th:text="${when}"></small></h3>
+<div th:remove="all"><th:block th:fragment="live"><article th:unless="${#maps.isEmpty(gauge)}"><th:block th:replace="~{::gauge(${gauge})}"></th:block></article></th:block>
+  <th:block th:fragment="gauge(x)"><div class="head"><h3 th:text="${x.title}"></h3><span class="sub sm num" th:text="${'미국 ' + x.as_of}"></span></div>
+    <p class="level"><b class="num" th:text="${x.value}"></b> <span class="num sub" th:text="${x.change}"></span></p>
+    <div class="chart" data-height="150" data-unit="2" th:attr="data-title=${x.title},data-names=${x.names},data-equity=${x.points}"></div>
+    <dl class="ago"><div th:each="b : ${x.before}"><dt th:text="${b[0]}"></dt><dd class="num" th:text="${b[1]}"></dd></div></dl>
+    <p class="sub sm" th:text="${x.text}"></p></th:block>
+  <div th:fragment="rank(name, when, rows)"><h3><th:block th:text="${name}"></th:block> <small th:text="${when}"></small></h3>
   <ol class="rows"><li th:each="r : ${rows}" th:if="${r.title == name}"><span th:text="${r.text}"></span><span class="num" th:classappend="${name == '거래대금' ? '' : @words.tone(r.mark)}" th:text="${r.mark}"></span></li></ol></div></div>
 <script th:src="@{/report.js}"></script>
 </main>

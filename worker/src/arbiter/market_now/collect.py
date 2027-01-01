@@ -3,6 +3,8 @@
 market_now/index_flows.parquet   지수와 업종의 날짜별 순매수 (원)
 market_now/etf_flows.parquet     ETF의 날짜별 순매수 (원)
 market_now/gauges.parquet        공포·탐욕 지수에 쓸 변동성지수, 채권지수, 시장금리
+market_now/abroad.parquet        미국 금융 스트레스 지수
+market_now/industries.json       종목의 업종 이름
 
 한국투자증권 약관(고객) 제5조 3항은 받은 시세를 제3자에게 주지 못하게 한다. 지금은 이 컴퓨터에서만 보므로 모든 계정에 보이고,
 밖에서 쓸 수 있게 올리기 전에 가려야 한다(docs/deploy.md). 전략 검증에 쓰는 raw/kis와 섞지 않는다.
@@ -11,6 +13,7 @@ market_now/gauges.parquet        공포·탐욕 지수에 쓸 변동성지수, �
 from __future__ import annotations
 
 import datetime as dt
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -107,6 +110,42 @@ def gauges(last: dt.date, folder: Path = FOLDER, client: httpx.Client | None = N
         parts.append(_line(name, found))
     table = pl.concat(parts).sort("name", "date")
     _save(folder / "gauges.parquet", table.write_parquet)
+    return table.height
+
+
+def industries(codes: list[str], kis: Kis, folder: Path = FOLDER) -> list[str]:
+    """히트맵에 그릴 종목의 업종 이름. 한 번 받은 종목은 다시 묻지 않는다. 같이 오는 지금 시세는 버린다."""
+    path, failed, wrong = folder / "industries.json", [], 0
+    known = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    for code in [c for c in codes if c not in known]:
+        try:
+            body = kis.get("stock_price", "FHKST01010100", FID_COND_MRKT_DIV_CODE="J", FID_INPUT_ISCD=code)
+            if name := str(body["output"].get("bstp_kor_isnm", "")).strip():  # 비어 온 종목은 다음에 다시 묻는다
+                known[code] = name
+            wrong = 0
+        except CollectError as exc:
+            failed.append(f"{code} {exc}")
+            wrong += 1
+        if wrong == GIVE_UP:
+            break
+    text = json.dumps(dict(sorted(known.items())), ensure_ascii=False, indent=0)
+    _save(path, lambda tmp: tmp.write_text(text, encoding="utf-8"))
+    return failed
+
+
+def stress(folder: Path = FOLDER, client: httpx.Client | None = None) -> int:
+    """미국 금융조사국의 금융 스트레스 지수. 파일 하나에 2000년부터의 값이 들어 있다."""
+    try:
+        reply = (client or httpx.Client(timeout=90)).get(load_config("sources.yaml")["ofr"]["stress"])
+        rows = reply.raise_for_status().json()["OFRFSI"]["data"]
+        found = {f"{dt.datetime.fromtimestamp(at / 1000, dt.UTC):%Y%m%d}": float(x) for at, x in rows if x is not None}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        raise CollectError(f"미국 금융 스트레스 지수: {type(exc).__name__}") from exc
+    first = load_config("market_now.yaml")["us"]["first"].replace("-", "")
+    table = _line("stress", {d: x for d, x in found.items() if d >= first}).sort("date")
+    if table.is_empty():
+        raise CollectError("미국 금융 스트레스 지수: 값이 없습니다")
+    _save(folder / "abroad.parquet", table.write_parquet)
     return table.height
 
 

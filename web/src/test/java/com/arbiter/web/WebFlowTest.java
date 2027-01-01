@@ -1,5 +1,6 @@
 package com.arbiter.web;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,11 +17,16 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.util.HtmlUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -489,12 +495,50 @@ class WebFlowTest {
         assertThat(html).contains(page.path("state").asString(), page.path("mood_method").asString(), flows.path("trend_note").asString(),
                 page.path("strategies").get(0).path("name").asString(), "data-range=\"[0,100]\"");
 
-        var hidden = new MarketController(db, pages, false);  // 밖에 공개하는 서버에서는 수급을 읽지도 않는다
+        for (JsonNode x : page.path("abroad").get(0).path("before")) {
+            assertThat(html).contains(x.get(0).asString(), x.get(1).asString());
+        }
+        String tile = page.path("heat").get(0).path("sectors").iterator().next().get(0).get(0).asString();
+        assertThat(html).contains("data-heat=", tile, "히트맵", "data-load=\"/market/vix\"");
+
+        var hidden = new MarketController(db, pages, new Vix(""), false);  // 밖에 공개하는 서버에서는 수급을 읽지도 않는다
         var model = new ExtendedModelMap();
         assertThat(hidden.market(model)).isEqualTo("market");
-        assertThat(model).containsKey("page").doesNotContainKey("flows");
+        assertThat(model).containsKey("page").doesNotContainKey("flows").containsEntry("vix", false);
         as("arbiter_worker").sql(add).params(page.toString(), null).update();
         assertThat(market(one)).contains(page.path("state").asString()).doesNotContain("외국인", "순매수", "수급 흐름");
+        var old = (ObjectNode) page;  // 히트맵이 생기기 전에 저장한 화면도 열린다
+        old.remove(List.of("heat", "abroad"));
+        as("arbiter_worker").sql(add).params(old.toString(), null).update();
+        assertThat(market(one)).contains("업종별 수익률").doesNotContain("data-heat", "금융 스트레스 지수");
+    }
+
+    @Test
+    void VIX는_마지막_종가를_보이고_받지_못하면_화면을_막지_않는다() throws Exception {
+        var body = new StringBuilder("DATE,OPEN,HIGH,LOW,CLOSE\n");
+        for (int i = 0; i < 300; i++) {
+            body.append("%s,9,9,9,%d.5\n".formatted(LocalDate.of(2026, 1, 1).plusDays(i).format(DateTimeFormatter.ofPattern("MM/dd/yyyy")), 10 + i % 7));
+        }
+        var answer = new AtomicReference<>(body.toString());
+        HttpServer far = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        far.createContext("/", x -> {
+            byte[] bytes = answer.get().getBytes(StandardCharsets.UTF_8);
+            x.sendResponseHeaders(200, bytes.length);
+            x.getResponseBody().write(bytes);
+            x.close();
+        });
+        far.start();
+        try {
+            var vix = new Vix("http://127.0.0.1:" + far.getAddress().getPort() + "/vix.csv");
+            assertThat(vix.gauge()).containsEntry("as_of", "2026-10-27").containsEntry("value", "15.50").containsEntry("change", "+1.00")
+                    .containsEntry("before", List.of(List.of("1주 전", "10.50"), List.of("1개월 전", "16.50"), List.of("1년 전", "15.50")));
+            assertThat((List<?>) vix.gauge().get("line")).hasSize(253);
+            answer.set("<html>점검 중</html>");
+            assertThat(vix.gauge()).isEmpty();
+            assertThat(new Vix(" ").gauge()).isEmpty();
+        } finally {
+            far.stop(0);
+        }
     }
 
     @Test

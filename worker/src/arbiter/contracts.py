@@ -394,6 +394,25 @@ class SectorTable(Model):
     rows: list[list[str]]          # 업종, 1일, 1주, 1개월, 6개월, 6개월 순위
 
 
+class HeatMap(Model):
+    """업종 히트맵. 네모의 크기는 시가총액, 색은 등락률이다. 종목은 시가총액이 큰 차례다."""
+
+    market: str
+    sectors: dict[str, list[list[str]]]   # 업종마다 종목, 시가총액, 1일, 1주, 1개월, 6개월
+
+
+class Gauge(Model):
+    """한국 시장과 날짜가 다른 지표 하나. 기준일을 저마다 적는다."""
+
+    title: str
+    text: str                      # 무엇을 재는 값인지
+    as_of: date
+    value: str
+    change: str                    # 바로 앞 값과의 차이
+    before: list[list[str]]        # 1주 전, 1개월 전, 1년 전
+    line: list[tuple[date, float]]
+
+
 class StateRow(Model):
     strategy_id: int
     name: str
@@ -422,6 +441,8 @@ class MarketPage(Model):
     breadth: list[list[str]]       # 시장, 상승, 보합, 하락, 신고가, 신저가, 200일 평균 위
     breadth_text: str
     sectors: list[SectorTable]
+    heat: list[HeatMap] | None = None     # 히트맵이 생기기 전에 만든 화면에는 없다
+    abroad: list[Gauge] = []              # 저장해도 되는 미국 지표. VIX는 웹이 바로 읽어 보여 주고 저장하지 않는다
     etfs: list[list[str]]          # 종목코드, 분류, 이름, 1일, 1주, 1개월
     etf_ranks: list[PageRow]       # title은 순위의 이름, mark는 값, text는 ETF 이름
     states: list[str]              # 국면 이름. 첫 칸이 지금 국면

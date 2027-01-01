@@ -54,9 +54,10 @@ def fake_now(cut: int = 0) -> Now:
         pl.concat(stocks), prices(30, ETFS, "ETF", etf_codes),
         lines({"volatility": 20 + walk(700, 5), "bond": walk(700, 100, 0.002), "safe_rate": walk(700, 3, 0.003),
                "risky_rate": 6 + walk(700, 3, 0.003)}, "name"),
-        flow(flow_codes, 200), flow(etf_codes, 30))
-    kept = {k: v.filter(pl.col("date") <= last) for k, v in vars(made).items() if k != "as_of"}
-    return Now(last, **kept)
+        flow(flow_codes, 200), flow(etf_codes, 30), lines({"stress": walk(400, 1) - 2}, "name"))
+    kept = {k: v.filter(pl.col("date") <= last) for k, v in vars(made).items() if isinstance(v, pl.DataFrame)}
+    names = {code: ["전기·전자", "금융", "IT 서비스", "제약"][k % 4] for k, code in enumerate(made.stocks["code"].unique().sort()[:-1])}
+    return Now(last, **kept, industries=names)
 
 
 class FakeConn:

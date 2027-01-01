@@ -181,10 +181,22 @@ details > summary::-webkit-details-marker { display: none; }
 .wide-bar dd { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tint { border-collapse: separate; border-spacing: 2px; } .tint :is(th, td) { border: 0; padding: 7px 8px; } .tint thead th { padding-top: 0; } .tint td { border-radius: 3px; }
 .tint tbody th { color: var(--ink); } .tint tbody th i { display: inline-block; width: 1.8em; font-style: normal; color: var(--sub); } .tint tbody th small { display: block; color: var(--sub); font-size: 13px; }
+.ago { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 12px 0 10px; } .ago dt { font-size: 13px; color: var(--sub); } .ago dd { font-weight: 600; } .cards.duo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 업종 히트맵. 글자는 늘 흰색이라 밝은 화면과 어두운 화면에서 같은 색을 쓴다 (흰 글자와의 대비 5.2 이상) */
+.sectors > .head { align-items: center; } .tools { display: flex; flex-wrap: wrap; gap: 8px 12px; } [hidden] { display: none !important; }
+.table-view > .sub { margin-bottom: 20px; } .map { position: relative; overflow: hidden; } .tiles > * { position: absolute; overflow: hidden; color: #fff; }
+.t { display: grid; place-content: center; justify-items: center; line-height: 1.2; font-style: normal; white-space: nowrap; cursor: default; } .t b { font-weight: 700; letter-spacing: -.02em; } .t span { font-size: 11px; font-variant-numeric: tabular-nums; } .t b:only-child { font-size: 11px; } .t .twice { white-space: normal; text-align: center; text-wrap: balance; word-break: break-all; line-height: 1.15; }
+.t:hover { outline: 2px solid var(--ink); outline-offset: -2px; }
+.tiles .s { display: flex; gap: 6px; align-items: center; color: var(--ink); font-size: 14px; white-space: nowrap; text-align: left; padding: 0; } .s b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; } .s span { font-variant-numeric: tabular-nums; font-size: 13px; }
+.tiles .s .up { color: var(--up); } .tiles .s .down { color: var(--down); } .s:hover b { text-decoration: underline; } .tiles .s:focus-visible { outline-offset: -2px; }
+.u3 { background: #d32033; } .u2 { background: #a8303f; } .u1 { background: #7a444f; } .z { background: #57505e; } .d1 { background: #3f4f74; } .d2 { background: #2c5094; } .d3 { background: #1b56c9; }
+.legend { display: flex; margin-top: 12px; max-width: 420px; } .legend span { flex: 1; color: #fff; font-size: 12px; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; }
+.map-tip { min-width: 180px; } .map-tip small { display: block; color: #6a5f6e; white-space: normal; max-width: 220px; } .map-tip dl { display: grid; grid-template-columns: auto auto; gap: 2px 20px; margin-top: 6px; } .map-tip dd { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.map-tip .plus { color: #cf2435; } .map-tip .minus { color: #1f5fd0; }
 .states th small { display: block; font-weight: 400; } .states .here { color: var(--ink); font-weight: 700; } .states a { display: inline-flex; gap: 10px; align-items: center; min-height: 30px; } .states b { font-weight: 600; } .states a:hover b { color: var(--brand); }
 .states .tag { height: 22px; font-size: 13px; padding: 0 8px; }
 .ranks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 40px; } .ranks h3 { margin-bottom: 8px; color: var(--ink); } .ranks small { color: var(--sub); font-weight: 400; }
-.ranks li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 15px; }
+.ranks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 8px 0; font-size: 15px; }
 
 /* 쓰기 */
 textarea { width: 100%; min-height: 132px; resize: vertical; border: 0; border-radius: 12px; padding: 18px 20px; background: #fff; color: #1d1420;
@@ -247,7 +259,9 @@ footer .w { padding-top: 20px; padding-bottom: 28px; display: flex; justify-cont
 @media (min-width: 1760px) { .sides.far:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; } }
 
 @media (max-width: 1100px) { .band .now, .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .now .diff { grid-column: 1 / -1; } }
-@media (max-width: 1359px) { .two.half:has(.tint) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1599px) { .two.half:has(.tint) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1535px) { .two.etf { grid-template-columns: 608px minmax(0, 1fr); } }   /* 대표 ETF 표가 잘리지 않는 너비 */
+@media (max-width: 1359px) { .two.etf { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) {
   .two, .two.half { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .list .hd { display: none; } .list > a { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; }
@@ -270,7 +284,7 @@ footer .w { padding-top: 20px; padding-bottom: 28px; display: flex; justify-cont
   th, td { font-size: 14px; padding-left: 6px; } .cr :is(th, td) { padding: 12px 0; font-size: 13px; } .cr thead th { font-size: 11.5px; letter-spacing: -.03em; } .cr th:first-child { width: 22%; } .seg button { padding: 0 11px; } .sw { padding: 16px; }
 }
 @media (max-width: 640px) {
-  .band .now, .cards, .ranks { grid-template-columns: minmax(0, 1fr); } .wide-bar dl { grid-template-columns: repeat(3, 1fr); } .tint tbody th { white-space: normal; min-width: 7.5em; } .tint tbody th i { display: none; }
+  .band .now, .cards, .cards.duo, .ranks { grid-template-columns: minmax(0, 1fr); } .wide-bar dl { grid-template-columns: repeat(3, 1fr); } .tint tbody th { white-space: normal; min-width: 7.5em; } .tint tbody th i { display: none; }
 }
 @media (min-width: 641px) { nav .phone { display: none; } }
 @media print { body { display: block; } header nav, .icons, .cta, footer, .acts, .seg { display: none; } .band { print-color-adjust: exact; } }

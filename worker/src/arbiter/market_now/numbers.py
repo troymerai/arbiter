@@ -8,6 +8,7 @@ import numpy as np
 import polars as pl
 
 from arbiter.engine import oscillators as osc
+from arbiter.market_now.data import COMMON
 
 YEAR = 252
 STATES = [f"{a}·{b}" for a in ("상승", "하락") for b in ("안정", "불안")]
@@ -45,8 +46,7 @@ def spread(stocks: pl.DataFrame) -> pl.DataFrame:
     step = pl.when(pl.col("base") > 0).then(pl.col("close") / pl.col("base")).otherwise(1.0)
     line, traded = pl.col("line"), ~pl.col("halted")
     table = (
-        stocks.filter(pl.col("market").is_in(["KOSPI", "KOSDAQ"]) & pl.col("code").str.ends_with("0")
-                      & ~pl.col("name").str.contains("스팩"))
+        stocks.filter(pl.col("market").is_in(["KOSPI", "KOSDAQ"]) & COMMON)
         .sort("code", "date").with_columns(line=step.cum_prod().over("code"), step=step)
         .with_columns(top=line.rolling_max(YEAR).over("code"), bottom=line.rolling_min(YEAR).over("code"),
                       average=line.rolling_mean(200).over("code"), month=(line / line.shift(20) - 1).over("code")))

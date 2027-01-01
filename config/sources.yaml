@@ -19,10 +19,14 @@ kis:
   paths:
     investor_flow: /uapi/domestic-stock/v1/quotations/investor-trade-by-stock-daily
     stock_info: /uapi/domestic-stock/v1/quotations/search-stock-info
+    stock_price: /uapi/domestic-stock/v1/quotations/inquire-price   # 시장 상태 탭에서 업종 이름만 읽는다. 같이 오는 시세는 버린다
     index_flow: /uapi/domestic-stock/v1/quotations/inquire-investor-daily-by-market   # 시장 상태 탭에서만 쓴다
   last_date: "2025-12-31"       # 전략 검증용 수급의 끝. 2026년 수급은 market_now가 따로 받아 시장 상태 탭에만 쓴다
   pause_seconds: 0.15           # 재 보니 1초에 두 번 안팎까지 받아 준다. 간격을 늘리면 덜 막히지만 두 배 가까이 걸렸다
   retry_seconds: 0.3
+# 출처: 미국 재무부 금융조사국(OFR). 미국 정부 저작물이라 그대로 보여 줄 수 있다. 시장 상태 탭에서만 쓴다
+ofr:
+  stress: https://www.financialresearch.gov/financial-stress-index/data/fsi.json
 # 출처: 금융감독원 전자공시시스템(DART) 오픈API. 하루 20,000번까지 부를 수 있다
 dart:
   base_url: https://opendart.fss.or.kr/api
