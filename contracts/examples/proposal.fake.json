@@ -1,0 +1,69 @@
+{
+ "proposal_version": "1",
+ "name": "신고가 돌파",
+ "spec": {
+  "spec_version": "1",
+  "name": "신고가 돌파",
+  "family": "new_high_breakout",
+  "version": 1,
+  "source": "human",
+  "original_text": "신고가에 사서 한 달 뒤에 판다",
+  "universe": {
+   "kind": "kr_stock_top_cap",
+   "count": 300,
+   "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+   "type": "event",
+   "entry": [
+    {
+     "left": {
+      "kind": "close",
+      "n": null,
+      "skip": 0
+     },
+     "op": ">",
+     "right": {
+      "kind": "highest_close",
+      "n": 250,
+      "skip": 0
+     }
+    }
+   ],
+   "hold_days": 20,
+   "exit": [],
+   "stop_loss": null,
+   "take_profit": null,
+   "max_positions": 20,
+   "priority": {
+    "kind": "trading_value",
+    "n": 20,
+    "skip": 0
+   }
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+   "한 달은 20거래일로 본다."
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+ },
+ "rule_hash": "0f2ed1de4af12719",
+ "rule": [
+  "대상: 코스피와 코스닥 보통주 가운데 시가총액이 큰 300종목. 매년 첫 거래일에 다시 고른다",
+  "사는 조건: 종가가 직전 250일의 가장 높은 종가보다 크다",
+  "파는 조건: 산 지 20거래일이 지나면 판다",
+  "보유: 한 번에 20종목까지 같은 금액씩. 자리가 모자라면 최근 20일 평균 거래대금이 큰 종목부터 산다",
+  "체결: 신호가 난 다음 거래일의 시가"
+ ],
+ "interpretations": [
+  "한 달은 20거래일로 본다."
+ ],
+ "questions": [
+  "며칠 동안의 신고가인가?"
+ ],
+ "unsupported": [],
+ "family_text": "신고가 돌파",
+ "trials": 0
+}

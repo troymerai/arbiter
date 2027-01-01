@@ -93,7 +93,7 @@ def subperiods(b: Bench) -> CheckResult:
     mine, market = b.base.equity, b.market.equity
     mid = len(mine) // 2
     parts = [math.log(mine[j] / mine[i]) - math.log(market[j] / market[i]) for i, j in ((0, mid), (mid, len(mine) - 1))]
-    return CheckResult("subperiods", min(parts) <= 0, "기간을 반으로 나눴을 때 각각의 로그 초과 성과",
+    return CheckResult("subperiods", min(parts) <= 0, "기간을 반으로 나눴을 때 각각 비교 기준보다 더 불어난 정도",
                        {"first_half": parts[0], "second_half": parts[1]})
 
 
@@ -141,6 +141,8 @@ def random_pick(b: Bench, draws: int = 40) -> CheckResult:
     """신호나 순위 대신 아무 종목이나 같은 수만큼 산 전략들과 비교한다. 상위 5% 안에 못 들면 우연과 구별되지 않는다.
 
     무작위 전략은 종목을 더 자주 바꿔 비용을 더 낸다. 고르는 실력만 보려고 양쪽 다 비용을 빼지 않고 비교한다.
+    신호가 자리보다 많은 날 무엇부터 사는지(priority)도 무작위다. 시장 전체의 신호는 모든 종목에 한꺼번에 뜨므로,
+    이 순서를 그대로 두면 무작위 전략이 원래 전략과 똑같아진다.
     """
     rng = np.random.default_rng(20261231)
     p, rule, free = b.panel, b.spec.rule, Costs.load(0.0)
@@ -151,12 +153,11 @@ def random_pick(b: Bench, draws: int = 40) -> CheckResult:
 
         class Shuffled(Panel):
             def factor(self, f, noise=noise):
-                by = rule.by if isinstance(rule, RankRule) else None
-                return noise if f == by else super().factor(f)
+                return noise if f == (rule.by if isinstance(rule, RankRule) else rule.priority) else super().factor(f)
 
             def condition(self, c, noise=noise):
                 if isinstance(rule, RankRule) or c not in rule.entry:
-                    return super().condition(c)
+                    return p.condition(c)  # 파는 조건과 거르는 조건은 원래 값으로 본다
                 hit = together  # 모든 조건을 함께 채운 종목 수. 같은 날 같은 수만큼, 종목만 무작위로
                 pool = np.where(self.member, noise, 2.0)
                 order = np.argsort(pool, axis=1)

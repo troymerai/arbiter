@@ -1,0 +1,31 @@
+{
+  "spec_version": "1",
+  "name": "자산 대비 영업이익이 높은 주식",
+  "family": "profitability",
+  "version": 1,
+  "source": "classic",
+  "original_text": "가진 자산에 견주어 본업으로 돈을 많이 버는 회사 30개를 매달 골라 담는다.",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+    "type": "rank",
+    "by": {
+      "kind": "profitability"
+    },
+    "order": "high",
+    "top_n": 30,
+    "rebalance": "monthly"
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "본업의 이익은 최근 네 분기의 영업이익을 더해 쓴다.",
+    "은행처럼 영업이익을 따로 적지 않는 회사는 고르지 않는다.",
+    "보고서가 나온 다음 거래일부터 새 값을 쓴다."
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+}

@@ -1,0 +1,42 @@
+{
+  "spec_version": "1",
+  "name": "공포 구간 단기 반전",
+  "family": "short_term_reversal",
+  "version": 1,
+  "source": "human",
+  "original_text": "시장이 공포에 빠진 때에만, 최근 1주 동안 가장 많이 내린 종목을 산다. 공포가 아니면 현금으로 둔다.",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "공포는 코스피가 125일 평균에서 떨어진 정도와 10일 RSI를 지난 252거래일과 견준 점수가 25점 이하인 때로 본다.",
+    "1주 단기 반전 전략에 조건을 하나 더한 것이라 같은 계열의 새 시도로 센다."
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false,
+  "rule": {
+    "type": "rank",
+    "by": {
+      "kind": "return",
+      "n": 5,
+      "skip": 0
+    },
+    "order": "low",
+    "top_n": 30,
+    "rebalance": "weekly",
+    "filters": [
+      {
+        "left": {
+          "kind": "fear_greed",
+          "n": 252
+        },
+        "op": "<=",
+        "right": 25
+      }
+    ]
+  }
+}

@@ -145,7 +145,24 @@
             "return",
             "volatility",
             "volume_ratio",
-            "trading_value"
+            "trading_value",
+            "flow_osc",
+            "fear_greed",
+            "breadth",
+            "breadth_low",
+            "book_to_price",
+            "earnings_yield",
+            "roe",
+            "profitability",
+            "earnings_growth",
+            "foreign_buying",
+            "institution_buying",
+            "both_buying",
+            "foreign_days",
+            "institution_days",
+            "supply_osc",
+            "supply_level",
+            "sector_strength"
           ],
           "title": "Kind",
           "type": "string"
@@ -471,7 +488,8 @@
           "default": "kr_stock_top_cap",
           "enum": [
             "kr_stock_top_cap",
-            "kr_etf"
+            "kr_etf",
+            "kr_sector_etf"
           ],
           "title": "Kind",
           "type": "string"

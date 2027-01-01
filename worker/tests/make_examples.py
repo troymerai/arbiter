@@ -8,11 +8,18 @@ from __future__ import annotations
 import datetime as dt
 import json
 import tempfile
+from dataclasses import replace
 from pathlib import Path
+
+import polars as pl
 
 from arbiter.agents.backtester import SegmentBacktester
 from arbiter.agents.graph import Flow, start_state
-from arbiter.contracts import StrategySpec
+from arbiter.agents.rule_shapes import Interpretation
+from arbiter.contracts import StrategySpec, VerdictReport
+from arbiter.jobs.interpret import propose
+from arbiter.jobs.portfolio import Judged, build
+from arbiter.jobs.report_page import make_page
 from arbiter.settings import REPO
 
 from .conftest import random_market
@@ -29,7 +36,27 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         out = Flow(FakeLLM(), tester, Path(tmp)).build().invoke(start_state("fake-0001", spec))
     out["report"]["versions"]["code"] = "example"
-    for name, data in (("backtest-result.fake.json", out["result"]), ("verdict-report.fake.json", out["report"])):
+    page = make_page(VerdictReport.model_validate(out["report"]), out["result"], out["checks"]).model_dump(mode="json")
+    page["equity"] = page["equity"][::20]
+    made = Interpretation(name="신고가 돌파", rule=spec.rule, interpretations=["한 달은 20거래일로 본다."],
+                          questions=["며칠 동안의 신고가인가?"])
+    proposal = propose(made, "신고가에 사서 한 달 뒤에 판다", [], None).model_dump(mode="json")
+    proposal["spec"]["rule_fixed_on"] = "2026-12-31"
+    day = dt.date(2024, 6, 3)
+    at = pl.int_range(pl.len())
+    index = pl.DataFrame({"date": market.prices["date"].unique().sort()}).with_columns(
+        close=100.0 * 1.0002**at * (1 + 0.03 * (at / 9).sin()))
+    judged = Judged(1, raw["name"], True, False, "reject", True, day, day, spec, out["report"], -0.3)
+    other = spec.model_copy(update={"rule": spec.rule.model_copy(update={"max_positions": 10})})
+    passed = replace(judged, strategy_id=2, name="통과한 전략 (가짜 자료)", spec=other, verdict="pass", draft=False)
+    whole, tracks = build([judged, passed],
+                          dt.date(2024, 12, 1), dt.date(2025, 9, 30), "replay", "가짜 자료로 만든 예시다.",
+                          load=lambda kind: market, index_of=lambda name: index)
+    whole, track = (x.model_dump(mode="json") for x in (whole, tracks[1]))
+    for p in (whole, track):
+        p["equity"], p["drawdown"] = p["equity"][::20], p["drawdown"][::20]
+    for name, data in (("portfolio-page.fake.json", whole), ("track-page.fake.json", track), ("backtest-result.fake.json", out["result"]), ("verdict-report.fake.json", out["report"]),
+                       ("report-page.fake.json", page), ("proposal.fake.json", proposal)):
         (folder / name).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
         print(name)
 

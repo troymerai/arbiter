@@ -1,0 +1,46 @@
+{
+  "spec_version": "1",
+  "name": "시장 내부 강도 반전",
+  "family": "market_breadth",
+  "version": 1,
+  "source": "human",
+  "original_text": "시장 안에서 내린 종목 쪽으로 거래가 쏠렸다가 며칠 만에 오른 종목 쪽으로 뒤집히면 바닥을 지났다고 보고 산다. 한 달 뒤에 판다.",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "쏠림은 오른 종목의 거래량에 등락폭을 곱한 값이 전체에서 차지하는 몫의 5일 평균으로 잰다.",
+    "지난 252거래일과 견주어 20점 이하면 내린 쪽, 80점 이상이면 오른 쪽에 쏠린 것으로 보고, 5거래일 안에 뒤집혀야 한다.",
+    "과거 지수 구성 종목 대신 그해 첫 거래일의 시가총액 상위 300종목으로 잰다.",
+    "거래대금이 큰 종목부터 20개를 같은 금액으로 산다."
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false,
+  "rule": {
+    "type": "event",
+    "entry": [
+      {
+        "left": {
+          "kind": "breadth",
+          "n": 5
+        },
+        "op": ">=",
+        "right": 80
+      },
+      {
+        "left": {
+          "kind": "breadth_low",
+          "n": 5
+        },
+        "op": "<=",
+        "right": 20
+      }
+    ],
+    "hold_days": 20,
+    "max_positions": 20
+  }
+}

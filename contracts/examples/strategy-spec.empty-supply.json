@@ -1,0 +1,67 @@
+{
+  "spec_version": "1",
+  "name": "주도업종의 수급 빈집",
+  "family": "investor_selling",
+  "version": 1,
+  "source": "human",
+  "original_text": "강한 업종에 든 종목 가운데 외국인과 기관의 수급이 비어 있는 것을 산다. 수급이 과열된 날에 주가가 10일선 아래에 있으면 판다.",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "강한 업종은 최근 60일 평균 수익률이 업종들 가운데 위쪽 30%에 드는 업종이다.",
+    "수급이 비어 있다는 것은 수급 오실레이터가 지난 78일 가운데 아래쪽 10%라는 뜻이고, 과열은 위쪽 10%라는 뜻이다. 참고한 자료의 구간을 그대로 썼다.",
+    "과열과 10일선 이탈이 같은 날에 겹쳐야 판다. 과열이어도 10일선 위에 있으면 들고 가고, 겹치는 날이 없으면 60거래일 뒤에 판다.",
+    "업종은 지금의 표준산업분류를 과거에도 그대로 쓴다. 사업이 바뀐 회사는 예전 업종과 다를 수 있다.",
+    "사고파는 기준은 결과를 보기 전에 정했다."
+  ],
+  "rule_fixed_on": "2027-01-01",
+  "tuned_on_past_results": false,
+  "rule": {
+    "type": "event",
+    "entry": [
+      {
+        "left": {
+          "kind": "sector_strength",
+          "n": 60
+        },
+        "op": ">=",
+        "right": 70
+      },
+      {
+        "left": {
+          "kind": "supply_level",
+          "n": 78
+        },
+        "op": "<=",
+        "right": 10
+      }
+    ],
+    "exit": [
+      {
+        "left": {
+          "kind": "supply_level",
+          "n": 78
+        },
+        "op": ">=",
+        "right": 90
+      },
+      {
+        "left": {
+          "kind": "close"
+        },
+        "op": "<",
+        "right": {
+          "kind": "sma",
+          "n": 10
+        }
+      }
+    ],
+    "hold_days": 60,
+    "max_positions": 20
+  }
+}

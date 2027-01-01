@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arbiter:portfolio-page.v1.json",
+  "$defs": {
+    "PageRow": {
+      "additionalProperties": false,
+      "description": "화면의 한 줄. 숫자는 이미 글자로 바꿔 두었다. 웹은 다시 계산하거나 반올림하지 않는다.",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "good",
+            "warn",
+            "bad",
+            "none"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "mark": {
+          "title": "Mark",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "state",
+        "mark"
+      ],
+      "title": "PageRow",
+      "type": "object"
+    },
+    "TrackRow": {
+      "additionalProperties": false,
+      "properties": {
+        "strategy_id": {
+          "title": "Strategy Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "hold",
+            "reject"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "verdict_text": {
+          "title": "Verdict Text",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "strategy_id",
+        "name",
+        "verdict",
+        "verdict_text",
+        "text"
+      ],
+      "title": "TrackRow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "통과한 전략을 합친 모의 포트폴리오. 회원이면 누구나 본다. 회원이 낸 전략의 이름은 넣지 않는다.",
+  "properties": {
+    "page_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Page Version",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "live",
+        "replay"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "note": {
+      "title": "Note",
+      "type": "string"
+    },
+    "started": {
+      "format": "date",
+      "title": "Started",
+      "type": "string"
+    },
+    "as_of": {
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "holdings": {
+      "items": {
+        "$ref": "#/$defs/PageRow"
+      },
+      "title": "Holdings",
+      "type": "array"
+    },
+    "changes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "columns": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Columns",
+      "type": "array"
+    },
+    "metrics": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "years": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Years",
+      "type": "array"
+    },
+    "months": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Months",
+      "type": "array"
+    },
+    "equity": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Equity",
+      "type": "array"
+    },
+    "drawdown": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Drawdown",
+      "type": "array"
+    },
+    "parts": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Parts",
+      "type": "array"
+    },
+    "correlations": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Correlations",
+      "type": "array"
+    },
+    "tracked": {
+      "items": {
+        "$ref": "#/$defs/TrackRow"
+      },
+      "title": "Tracked",
+      "type": "array"
+    },
+    "next_review": {
+      "format": "date",
+      "title": "Next Review",
+      "type": "string"
+    },
+    "rules": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rules",
+      "type": "array"
+    },
+    "cautions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Cautions",
+      "type": "array"
+    },
+    "sources": {
+      "title": "Sources",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "note",
+    "started",
+    "as_of",
+    "holdings",
+    "changes",
+    "columns",
+    "metrics",
+    "years",
+    "months",
+    "equity",
+    "drawdown",
+    "parts",
+    "correlations",
+    "tracked",
+    "next_review",
+    "rules",
+    "cautions",
+    "sources"
+  ],
+  "title": "PortfolioPage",
+  "type": "object"
+}

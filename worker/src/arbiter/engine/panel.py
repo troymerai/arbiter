@@ -10,7 +10,9 @@ import numpy as np
 import polars as pl
 
 from arbiter.contracts import Condition, Factor, Universe
+from arbiter.engine import oscillators as osc
 from arbiter.market.store import Market
+from arbiter.settings import load_config
 
 LIMIT = 0.29  # 가격제한폭 30%에서 호가 단위로 깎이는 몫을 뺀 값
 
@@ -26,12 +28,25 @@ def universe_by_year(prices: pl.DataFrame, universe: Universe) -> dict[int, list
         today = prices.filter((pl.col("date") == pick) & ~pl.col("halted") & pl.col("mcap").is_not_null())
         if universe.kind == "kr_etf":
             ok = (pl.col("market") == "ETF") & ~pl.col("name").str.contains("레버리지|인버스|2X|선물")
+        elif universe.kind == "kr_sector_etf":
+            out[year] = _one_per_sector(today).head(universe.count)["code"].to_list()
+            continue
         else:  # 보통주만: 우선주는 끝자리가 0이 아니고, 스팩은 이름에 드러난다
             ok = (pl.col("market").is_in(["KOSPI", "KOSDAQ"]) & pl.col("code").str.ends_with("0")
                   & ~pl.col("name").str.contains("스팩"))
         out[year] = today.filter(ok).sort(["mcap", "code"], descending=[True, False]).head(universe.count)[
             "code"].to_list()
     return out
+
+
+def _one_per_sector(etfs: pl.DataFrame) -> pl.DataFrame:
+    """이름으로 업종을 가려, 업종마다 시가총액이 가장 큰 ETF 하나만 남긴다."""
+    cfg = load_config("etf_sectors.yaml")
+    sector = pl.coalesce(*[pl.when(pl.col("name").str.contains(words)).then(pl.lit(name))
+                           for name, words in cfg["sectors"].items()])
+    return (etfs.filter((pl.col("market") == "ETF") & ~pl.col("name").str.contains(cfg["not"]))
+            .with_columns(sector=sector).filter(pl.col("sector").is_not_null())
+            .sort(["mcap", "code"], descending=[True, False]).unique("sector", keep="first", maintain_order=True))
 
 
 @dataclass(frozen=True)
@@ -49,6 +64,13 @@ class Panel:
     last_seen: np.ndarray  # 마지막으로 나온 날의 번호. 자료 끝보다 이르면 상장폐지
     member: np.ndarray    # 그날 종목군에 들어 있나
     market: np.ndarray    # KOSPI, KOSDAQ, ETF (날짜별)
+    place: np.ndarray     # 종가가 그날 고가와 저가 사이 어디인가. 저가면 -1, 고가면 1. 움직임이 없으면 0
+    turnover: np.ndarray  # 거래량 / 그날의 상장주식수
+    index: np.ndarray     # 코스피 종가. 자료가 없으면 NaN
+    mcap: np.ndarray      # 그날의 시가총액 (원)
+    facts: dict[str, np.ndarray]  # 그날까지 나온 보고서로 계산한 재무 값. 자료가 없으면 비어 있다
+    net: dict[str, np.ndarray]  # 외국인(foreign)과 기관(institution)이 그날 순매수한 금액 (원). 자료가 없으면 비어 있다
+    sector: np.ndarray    # 종목마다 업종. 모르면 빈 글자
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -57,6 +79,21 @@ class Panel:
     @cached_property
     def _cache(self) -> dict:
         return {}
+
+    def fact(self, name: str) -> np.ndarray:
+        return self.facts[name] if name in self.facts else np.full(self.shape, np.nan)
+
+    def bought(self, who: str, n: int) -> np.ndarray:
+        """n일 동안 순매수한 금액을 그날 시가총액으로 나눈 값."""
+        if who == "both":
+            return self.bought("foreign", n) + self.bought("institution", n)
+        return _roll(self.net[who], n, "mean") * n / self.mcap if who in self.net else np.full(self.shape, np.nan)
+
+    def days_bought(self, who: str, n: int) -> np.ndarray:
+        if who not in self.net:
+            return np.full(self.shape, np.nan)
+        day = self.net[who]
+        return _roll(np.where(np.isfinite(day), (day > 0).astype(float), np.nan), n, "mean") * n
 
     def factor(self, f: Factor) -> np.ndarray:
         if f not in self._cache:
@@ -125,7 +162,78 @@ def compute_factor(p: Panel, f: Factor) -> np.ndarray:
                 return np.where(base > 0, p.volume / base, np.nan)
             case "trading_value":
                 return _roll(p.value, n, "mean")
+            case "flow_osc":
+                return osc.flow_osc(p.close, p.place, p.turnover, n)
+            case "fear_greed":
+                return _whole_market(p, osc.fear_greed(p.index, n))
+            case "breadth":
+                return _whole_market(p, osc.breadth(p.close, p.volume, p.member, n))
+            case "breadth_low":
+                return _whole_market(p, osc.lowest_before(osc.breadth(p.close, p.volume, p.member, osc.BREADTH_DAYS), n))
+            case "book_to_price":
+                return p.fact("equity") / p.mcap
+            case "earnings_yield":
+                return p.fact("net_year") / p.mcap
+            case "roe":
+                equity = p.fact("equity")
+                return np.where(equity > 0, p.fact("net_year") / equity, np.nan)
+            case "profitability":
+                return p.fact("operating_year") / p.fact("assets")
+            case "earnings_growth":
+                return (p.fact("operating_q") - p.fact("operating_q_before")) / p.fact("assets")
+            case "foreign_buying" | "institution_buying" | "both_buying":
+                return p.bought(f.kind.removesuffix("_buying"), n)
+            case "foreign_days" | "institution_days":
+                return np.round(p.days_bought(f.kind.removesuffix("_days"), n))
+            case "supply_osc":
+                return osc.supply_osc(p.bought("both", n))
+            case "supply_level":
+                return osc.rank_in_past(osc.supply_osc(p.bought("both", osc.SUPPLY_DAYS)), n)
+            case "sector_strength":
+                return osc.sector_strength(p.close / _lag(p.close, n) - 1, p.member, p.sector)
     raise ValueError(f.kind)
+
+
+def _whole_market(p: Panel, line: np.ndarray) -> np.ndarray:
+    """시장 전체의 값 하나를 모든 종목에 똑같이 준다."""
+    return np.broadcast_to(line[:, None], p.shape)
+
+
+FACTS = ("assets", "equity", "operating_year", "net_year", "operating_q", "operating_q_before")
+
+
+def _facts(market: Market, dates: list[dt.date], codes: list[str]) -> dict[str, np.ndarray]:
+    """날마다, 그날까지 나온 보고서 가운데 가장 최근 값. 보고서를 접수한 날에는 아직 쓰지 않는다."""
+    if market.facts is None:
+        return {}
+    days = pl.DataFrame({"date": dates}, schema={"date": pl.Date})
+    grid = days.join(pl.DataFrame({"stock": codes}), how="cross").sort("date", "stock", maintain_order=True)
+    got = grid.join_asof(market.facts.sort("known", "rcept_no"), left_on="date", right_on="known", by="stock",
+                         strategy="backward", check_sortedness=False).sort("date", "stock")
+    got = got.select(pl.when(pl.col("date") <= pl.col("until")).then(pl.col(name)).alias(name) for name in FACTS)
+    return {name: got[name].fill_null(np.nan).to_numpy().reshape(len(dates), len(codes)) for name in FACTS}
+
+
+def _net(market: Market, dates: list[dt.date], codes: list[str], present: np.ndarray) -> dict[str, np.ndarray]:
+    """투자자별 순매수. 거래가 없어 줄이 없는 날은 0이고, 그 종목의 자료가 시작하기 전과 끝난 뒤는 비워 둔다."""
+    if market.net is None:
+        return {}
+    df = market.net.filter(pl.col("code").is_in(codes) & pl.col("date").is_between(dates[0], dates[-1]))
+    row = np.searchsorted(np.array(dates, dtype="datetime64[D]"), df["date"].to_numpy().astype("datetime64[D]"))
+    col = np.searchsorted(np.array(codes), df["code"].to_numpy().astype(str))
+    has = np.zeros(present.shape, bool)
+    has[row, col] = True
+    open_ = np.logical_or.accumulate(has) & np.logical_or.accumulate(has[::-1])[::-1]
+    out = {}
+    for who in ("foreign", "institution"):
+        out[who] = np.where(open_, 0.0, np.nan)
+        out[who][row, col] = df[who].to_numpy()
+    return out
+
+
+def _sectors(market: Market, codes: list[str]) -> np.ndarray:
+    known = dict(market.sectors.iter_rows()) if market.sectors is not None else {}
+    return np.array([known.get(c) or "" for c in codes], dtype=object).astype(str)
 
 
 def build_panel(market: Market, universe: Universe, end: dt.date, start: dt.date | None = None) -> Panel:
@@ -162,9 +270,18 @@ def build_panel(market: Market, universe: Universe, end: dt.date, start: dt.date
         member[np.ix_(years == year, [index[c] for c in names])] = True
     ratio = pl.when(~pl.col("halted") & (pl.col("base") > 0)).then(pl.col("open") / pl.col("base") - 1)
     gap_open = grid(ratio.otherwise(0.0), 0.0)
+    high, low, raw = grid("high"), grid("low"), grid("close")
+    spread = np.where(high > low, high - low, np.nan)
+    kospi = np.full(shape[0], np.nan)
+    if market.index is not None:
+        line = pl.DataFrame({"date": dates}).join(market.index, on="date", how="left", maintain_order="left")
+        kospi = line["close"].cast(pl.Float64).fill_null(np.nan).to_numpy()
     return Panel(
         dates=dates, codes=codes, open=grid(pl.col("open") * pl.col("factor")), close=close,
         volume=grid(pl.col("volume") / pl.col("factor")), value=grid("value"), present=present,
         tradable=present & ~halted, limit_up=gap_open >= LIMIT, limit_down=gap_open <= -LIMIT,
         last_seen=seen, member=member & present, market=grid("market", "", "U6"),
+        place=np.nan_to_num((2 * raw - high - low) / spread), index=kospi, mcap=grid("mcap"),
+        facts=_facts(market, dates, codes), net=_net(market, dates, codes, present), sector=_sectors(market, codes),
+        turnover=np.nan_to_num(grid(pl.col("volume") / pl.col("shares"))),
     )

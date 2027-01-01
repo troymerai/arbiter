@@ -21,6 +21,12 @@ class Model(BaseModel):
 # ---------------------------------------------------------------- 전략 명세
 
 Lookback = Annotated[int, Field(ge=1, le=500)]
+# 공시에 적힌 재무 값으로 계산하는 것. 보고서가 나온 다음 거래일부터 쓴다
+FUNDAMENTAL = frozenset({"book_to_price", "earnings_yield", "roe", "profitability", "earnings_growth"})
+# 외국인과 기관이 사고판 금액으로 계산하는 것. 장이 끝난 뒤에 나오므로 다음 거래일 시가부터 쓴다
+INVESTOR = frozenset({"foreign_buying", "institution_buying", "both_buying", "foreign_days", "institution_days",
+                      "supply_osc", "supply_level"})
+STOCK_ONLY = FUNDAMENTAL | INVESTOR | {"sector_strength"}  # ETF에는 없는 값
 
 
 class Factor(Model):
@@ -35,21 +41,37 @@ class Factor(Model):
         "volatility",       # n일 일간 수익률의 표준편차
         "volume_ratio",     # 오늘 거래량 / 오늘을 뺀 직전 n일 평균 거래량
         "trading_value",    # n일 평균 거래대금 (원)
+        "flow_osc",         # 거래대금 강도: 사고파는 힘의 n일 합이 평소보다 세지는지. 0보다 크면 세지는 중
+        # 아래 셋은 시장 전체의 값이라 모든 종목에 똑같다
+        "fear_greed",       # 공포와 과열: 코스피의 이격과 RSI가 지난 n일 가운데 몇 번째인지 (0~100)
+        "breadth",          # 시장 내부 강도: 오른 종목 쪽 쏠림의 n일 평균이 지난 252일 가운데 몇 번째인지 (0~100)
+        "breadth_low",      # 오늘을 뺀 직전 n일의 시장 내부 강도(5일 평균) 가운데 가장 낮은 값
+        # 아래 다섯은 그날까지 나온 가장 최근 보고서의 값으로 계산한다. n이 없다
+        "book_to_price",    # 자본 / 시가총액 (PBR의 역수)
+        "earnings_yield",   # 최근 1년 순이익 / 시가총액 (PER의 역수)
+        "roe",              # 최근 1년 순이익 / 자본
+        "profitability",    # 최근 1년 영업이익 / 자산
+        "earnings_growth",  # (최근 분기 영업이익 - 1년 전 같은 분기 영업이익) / 자산
+        # 외국인과 기관의 수급
+        "foreign_buying",   # 외국인이 n일 동안 순매수한 금액 / 시가총액
+        "institution_buying",  # 기관이 n일 동안 순매수한 금액 / 시가총액
+        "both_buying",      # 외국인과 기관을 더한 것
+        "foreign_days",     # 최근 n일 가운데 외국인이 순매수한 날의 수. n과 같으면 n일 연속 순매수다
+        "institution_days",  # 최근 n일 가운데 기관이 순매수한 날의 수
+        "supply_osc",       # 수급 오실레이터: both_buying(n)의 흐름이 평소보다 세지는지. 0보다 크면 세지는 중
+        "supply_level",     # 수급 오실레이터(5일)가 지난 n일 가운데 몇 번째인지 (0~100). 0에 가까우면 수급 빈집
+        "sector_strength",  # 종목이 든 업종의 n일 평균 수익률이 업종들 가운데 몇 번째인지 (0~100). 100이면 가장 강하다
     ]
     n: Lookback | None = None
     skip: Annotated[int, Field(ge=0, le=60)] = 0
 
     @model_validator(mode="after")
     def _shape(self) -> Factor:
-        if (self.kind == "close") != (self.n is None):
-            raise ValueError(f"{self.kind}: n은 close에만 없어야 합니다")
+        if (self.kind == "close" or self.kind in FUNDAMENTAL) != (self.n is None):
+            raise ValueError(f"{self.kind}: n은 종가와 재무 값에는 없고 나머지에는 있어야 합니다")
         if self.skip and self.kind != "return":
             raise ValueError("skip은 return에만 씁니다")
         return self
-
-    @property
-    def warmup(self) -> int:
-        return (self.n or 1) + self.skip + 1
 
 
 class Condition(Model):
@@ -59,7 +81,7 @@ class Condition(Model):
 
 
 class Universe(Model):
-    kind: Literal["kr_stock_top_cap", "kr_etf"] = "kr_stock_top_cap"
+    kind: Literal["kr_stock_top_cap", "kr_etf", "kr_sector_etf"] = "kr_stock_top_cap"
     count: Annotated[int, Field(ge=1, le=500)] = 300
     reconstitution: Literal["yearly_first_trading_day"] = "yearly_first_trading_day"
 
@@ -70,7 +92,7 @@ class EventRule(Model):
     type: Literal["event"] = "event"
     entry: Annotated[list[Condition], Field(min_length=1, max_length=5)]
     hold_days: Annotated[int, Field(ge=1, le=250)] | None = None
-    exit: Annotated[list[Condition], Field(max_length=3)] = []
+    exit: Annotated[list[Condition], Field(max_length=3)] = []  # 여럿이면 모두 맞을 때 판다
     stop_loss: Annotated[float, Field(gt=0, lt=1)] | None = None
     take_profit: Annotated[float, Field(gt=0, le=5)] | None = None
     max_positions: Annotated[int, Field(ge=1, le=100)] = 20
@@ -94,6 +116,13 @@ class RankRule(Model):
     filters: Annotated[list[Condition], Field(max_length=3)] = []
 
 
+def factors_in(rule: EventRule | RankRule) -> set[str]:
+    """규칙에 쓰인 값의 종류."""
+    used = [c for name in ("entry", "exit", "filters") for c in getattr(rule, name, [])]
+    sides = [x for c in used for x in (c.left, c.right) if isinstance(x, Factor)]
+    return {f.kind for f in [*sides, rule.priority if isinstance(rule, EventRule) else rule.by]}
+
+
 class StrategySpec(Model):
     spec_version: Literal["1"] = "1"
     name: Annotated[str, Field(min_length=1, max_length=80)]
@@ -108,6 +137,9 @@ class StrategySpec(Model):
     interpretations: list[Annotated[str, Field(max_length=300)]] = []
     rule_fixed_on: date
     tuned_on_past_results: bool
+
+    def factors(self) -> set[str]:
+        return factors_in(self.rule)
 
     def rule_hash(self) -> str:
         """성과에 영향을 주는 부분만으로 만든 지문. 이름이나 원문이 달라도 규칙이 같으면 같다."""
@@ -167,7 +199,7 @@ class BacktestResult(Model):
     result_version: Literal["1"] = "1"
     result_id: str
     rule_hash: str
-    segment: Literal["dev", "confirm", "sealed", "synthetic"]
+    segment: Literal["dev", "confirm", "sealed", "review", "synthetic"]
     start: date
     end: date
     data_version: str
@@ -246,7 +278,126 @@ class VerdictReport(Model):
     versions: Versions
 
 
-CONTRACTS = {"strategy-spec": StrategySpec, "backtest-result": BacktestResult, "verdict-report": VerdictReport}
+# ---------------------------------------------------------------- 보고서 화면
+
+
+class PageRow(Model):
+    """화면의 한 줄. 숫자는 이미 글자로 바꿔 두었다. 웹은 다시 계산하거나 반올림하지 않는다."""
+
+    title: str
+    state: Literal["good", "warn", "bad", "none"]
+    mark: str
+    text: str = ""
+    note: str = ""
+
+
+class ReportPage(Model):
+    """보고서 화면에 보이는 글자 그대로. 작업 서버가 만들고 웹은 그리기만 한다."""
+
+    page_version: Literal["1"] = "1"
+    report_id: str
+    name: str
+    verdict: Literal["pass", "hold", "reject"]
+    verdict_text: str
+    draft: bool
+    headline: str
+    facts: list[str]
+    reasons: list[str]
+    metrics: list[tuple[str, str, str]]     # 지표, 전략, 비교 기준
+    years: list[tuple[str, str, str, str]]  # 연도, 전략, 비교 기준, 차이
+    gates: list[PageRow]
+    strongest_rebuttal: str
+    rebuttals: list[PageRow]
+    checks: list[PageRow]
+    flip_intro: str
+    flip_conditions: list[str]
+    original_text: str
+    rule: list[str]
+    interpretations: list[str]
+    cautions: list[str]
+    sources: str
+    equity: list[tuple[date, float, float]]
+
+
+class Holding(Model):
+    code: str
+    name: str
+    weight: str
+
+
+class TrackPage(Model):
+    """판결 뒤에도 규칙대로 굴려 본 전략 하나. 낸 사람과, 공개된 전략이면 따라가는 사람이 본다."""
+
+    page_version: Literal["1"] = "1"
+    kind: Literal["live", "replay"]
+    note: str
+    name: str
+    verdict: Literal["pass", "hold", "reject"]
+    verdict_text: str
+    started: date
+    as_of: date
+    columns: list[str]
+    metrics: list[list[str]]
+    months: list[list[str]]
+    equity: list[tuple[date, float, float]]
+    drawdown: list[tuple[date, float, float]]
+    holdings: list[Holding]
+    signal_text: str       # 확정 신호인지 임시 신호인지
+    joining: list[str]
+    leaving: list[str]
+    next_review: date
+
+
+class TrackRow(Model):
+    strategy_id: int
+    name: str
+    verdict: Literal["pass", "hold", "reject"]
+    verdict_text: str
+    text: str
+
+
+class PortfolioPage(Model):
+    """통과한 전략을 합친 모의 포트폴리오. 회원이면 누구나 본다. 회원이 낸 전략의 이름은 넣지 않는다."""
+
+    page_version: Literal["1"] = "1"
+    kind: Literal["live", "replay"]
+    note: str
+    started: date
+    as_of: date
+    holdings: list[PageRow]
+    changes: list[str]
+    columns: list[str]
+    metrics: list[list[str]]
+    years: list[list[str]]
+    months: list[list[str]]
+    equity: list[tuple[date, float, float]]
+    drawdown: list[tuple[date, float, float]]
+    parts: list[list[str]]         # 이름, 비중, 더해 준 수익, 출렁임에서 차지한 몫
+    correlations: list[list[str]]  # 첫 줄은 이름
+    tracked: list[TrackRow]        # 통과하지 못했지만 계속 지켜보는 공개 전략
+    next_review: date
+    rules: list[str]
+    cautions: list[str]
+    sources: str
+
+
+class Proposal(Model):
+    """말로 적은 전략을 규칙으로 옮긴 것. 낸 사람이 화면에서 확인한 뒤에야 검증한다."""
+
+    proposal_version: Literal["1"] = "1"
+    name: str
+    spec: StrategySpec | None   # 옮기지 못했으면 None. tuned_on_past_results는 회원이 답할 때 바뀐다
+    rule_hash: str | None
+    rule: list[str]             # 우리말로 푼 규칙
+    interpretations: list[str]
+    questions: list[str]
+    unsupported: list[str]
+    family_text: str
+    trials: int                 # 같은 계열을 지금까지 시험한 횟수
+
+
+CONTRACTS = {"strategy-spec": StrategySpec, "backtest-result": BacktestResult, "verdict-report": VerdictReport,
+             "report-page": ReportPage, "proposal": Proposal, "track-page": TrackPage, "portfolio-page": PortfolioPage}
 
 
 def render_schemas() -> dict[str, str]:

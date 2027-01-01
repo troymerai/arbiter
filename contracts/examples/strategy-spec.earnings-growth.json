@@ -1,0 +1,31 @@
+{
+  "spec_version": "1",
+  "name": "이익이 늘어난 주식",
+  "family": "earnings_growth",
+  "version": 1,
+  "source": "classic",
+  "original_text": "최근 분기의 영업이익이 1년 전보다 많이 늘어난 회사 30개를 매달 골라 담는다.",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+    "type": "rank",
+    "by": {
+      "kind": "earnings_growth"
+    },
+    "order": "high",
+    "top_n": 30,
+    "rebalance": "monthly"
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "회사 크기가 다르므로 늘어난 금액을 자산으로 나누어 견준다.",
+    "4분기의 이익은 한 해 이익에서 9개월 이익을 빼서 구한다.",
+    "보고서가 나온 다음 거래일부터 새 값을 쓴다."
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+}

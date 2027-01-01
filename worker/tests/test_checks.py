@@ -48,3 +48,12 @@ def test_asking_if_the_edge_survives_needs_an_edge(random_market, name):
     out = run_checks(["top_names_removed", "market_beta"], bench)
     assert out["top_names_removed"].moot == (bench.growth(bench.base) <= bench.growth(bench.market))
     assert not out["market_beta"].moot
+
+
+def test_random_pick_really_picks_at_random_for_a_market_wide_signal(random_market):
+    """시장 전체의 신호는 모든 종목에 한꺼번에 뜬다. 사는 순서까지 섞지 않으면 무작위 전략이 원래 전략과 똑같아진다."""
+    s = spec({"type": "event", "entry": [{"left": {"kind": "breadth", "n": 5}, "op": ">", "right": 0}], "hold_days": 20,
+              "max_positions": 3})
+    panel = build_panel(random_market, s.universe, random_market.prices["date"].max())
+    numbers = run_checks(["random_pick"], Bench.make(s, panel, 700, 1100))["random_pick"].numbers
+    assert abs(numbers["own_cagr_before_cost"] - numbers["random_mean_cagr"]) > 1e-6

@@ -41,6 +41,10 @@ class Run:
     delisted: int = 0
     delisted_halted: int = 0
     gain: np.ndarray = field(default_factory=lambda: np.zeros(0))  # 종목마다 벌어 준 돈. 처음 자산이 1
+    shares: np.ndarray = field(default_factory=lambda: np.zeros(0))  # 마지막 날 들고 있는 주식 수
+    joining: list[int] = field(default_factory=list)  # 마지막 날 종가까지 보고 새로 담기로 한 종목
+    leaving: list[int] = field(default_factory=list)  # 팔기로 한 종목
+    firm: bool = True                # 위의 두 신호가 확정됐나. 월말이나 주말 전의 순위는 아직 바뀔 수 있다
 
 
 class _Book:
@@ -121,6 +125,7 @@ class _Book:
     def finish(self, last: int) -> Run:
         """끝까지 들고 있던 종목은 마지막 종가로 친다."""
         self.run.gain += self.shares * np.nan_to_num(self.p.close[last])
+        self.run.shares = self.shares.copy()
         return self.run
 
 
@@ -166,6 +171,7 @@ def simulate_event(p: Panel, rule: EventRule, costs: Costs, first: int, last: in
             book.buy(t, i, equity / rule.max_positions, equity)
         equity = book.close_day(t)
         signals(t)
+    book.run.joining, book.run.leaving = list(buying), sorted(selling)
     return book.finish(last)
 
 
@@ -222,6 +228,9 @@ def simulate_rank(p: Panel, rule: RankRule | None, costs: Costs, first: int, las
                     leaving.discard(i)
         equity = book.close_day(t)
         target = pick(t) if days[t] else None
+    held, now = set(np.flatnonzero(book.shares > 0).tolist()), pick(last).tolist()
+    book.run.joining, book.run.leaving = [i for i in now if i not in held], sorted(held - set(now))
+    book.run.firm = bool(days[last])
     return book.finish(last)
 
 

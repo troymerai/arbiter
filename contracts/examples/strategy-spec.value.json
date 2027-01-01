@@ -1,0 +1,32 @@
+{
+  "spec_version": "1",
+  "name": "낮은 PBR 가치주",
+  "family": "value",
+  "version": 1,
+  "source": "classic",
+  "original_text": "회사의 자본에 견주어 주가가 싼 주식 30개를 매달 골라 담는다.",
+  "universe": {
+    "kind": "kr_stock_top_cap",
+    "count": 300,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "rule": {
+    "type": "rank",
+    "by": {
+      "kind": "book_to_price"
+    },
+    "order": "high",
+    "top_n": 30,
+    "rebalance": "monthly"
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "싼 정도는 자본을 시가총액으로 나눈 값으로 잰다. PBR이 낮을수록 이 값이 크다.",
+    "자본은 지배기업 주주의 몫을 쓰고, 보고서가 나온 다음 거래일부터 새 값을 쓴다.",
+    "나중에 정정된 값은 정정한 날 뒤로만 쓴다.",
+    "은행, 보험, 증권 회사는 재무 자료가 2023년 11월부터 있어서 그 전에는 고르지 않는다."
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": false
+}

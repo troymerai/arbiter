@@ -471,7 +471,7 @@
    "outcome": "reject",
    "value": 0.21772019085247113,
    "threshold": 0.95,
-   "detail": "같은 계열 시도 1번 반영"
+   "detail": "같은 계열의 첫 시도라 횟수로 깎은 것은 없음"
   },
   {
    "gate": "param_neighbors",
@@ -492,7 +492,7 @@
    "outcome": "hold",
    "value": -0.27210456130674815,
    "threshold": 0.0,
-   "detail": "초과 성과가 가장 컸던 2025년을 뺀 나머지의 로그 초과 성과 합"
+   "detail": "초과 성과가 가장 컸던 2025년을 뺀 나머지 기간에 비교 기준보다 더 불어난 정도"
   }
  ],
  "trial_count": 1,

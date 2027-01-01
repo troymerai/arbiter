@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arbiter:report-page.v1.json",
+  "$defs": {
+    "PageRow": {
+      "additionalProperties": false,
+      "description": "화면의 한 줄. 숫자는 이미 글자로 바꿔 두었다. 웹은 다시 계산하거나 반올림하지 않는다.",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "good",
+            "warn",
+            "bad",
+            "none"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "mark": {
+          "title": "Mark",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "state",
+        "mark"
+      ],
+      "title": "PageRow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "보고서 화면에 보이는 글자 그대로. 작업 서버가 만들고 웹은 그리기만 한다.",
+  "properties": {
+    "page_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Page Version",
+      "type": "string"
+    },
+    "report_id": {
+      "title": "Report Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "hold",
+        "reject"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "verdict_text": {
+      "title": "Verdict Text",
+      "type": "string"
+    },
+    "draft": {
+      "title": "Draft",
+      "type": "boolean"
+    },
+    "headline": {
+      "title": "Headline",
+      "type": "string"
+    },
+    "facts": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Facts",
+      "type": "array"
+    },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+    },
+    "metrics": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "years": {
+      "items": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Years",
+      "type": "array"
+    },
+    "gates": {
+      "items": {
+        "$ref": "#/$defs/PageRow"
+      },
+      "title": "Gates",
+      "type": "array"
+    },
+    "strongest_rebuttal": {
+      "title": "Strongest Rebuttal",
+      "type": "string"
+    },
+    "rebuttals": {
+      "items": {
+        "$ref": "#/$defs/PageRow"
+      },
+      "title": "Rebuttals",
+      "type": "array"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/PageRow"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "flip_intro": {
+      "title": "Flip Intro",
+      "type": "string"
+    },
+    "flip_conditions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Flip Conditions",
+      "type": "array"
+    },
+    "original_text": {
+      "title": "Original Text",
+      "type": "string"
+    },
+    "rule": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rule",
+      "type": "array"
+    },
+    "interpretations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Interpretations",
+      "type": "array"
+    },
+    "cautions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Cautions",
+      "type": "array"
+    },
+    "sources": {
+      "title": "Sources",
+      "type": "string"
+    },
+    "equity": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Equity",
+      "type": "array"
+    }
+  },
+  "required": [
+    "report_id",
+    "name",
+    "verdict",
+    "verdict_text",
+    "draft",
+    "headline",
+    "facts",
+    "reasons",
+    "metrics",
+    "years",
+    "gates",
+    "strongest_rebuttal",
+    "rebuttals",
+    "checks",
+    "flip_intro",
+    "flip_conditions",
+    "original_text",
+    "rule",
+    "interpretations",
+    "cautions",
+    "sources",
+    "equity"
+  ],
+  "title": "ReportPage",
+  "type": "object"
+}

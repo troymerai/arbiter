@@ -1,0 +1,32 @@
+{
+  "spec_version": "1",
+  "name": "업종 ETF 월간 상대강도",
+  "family": "momentum",
+  "version": 1,
+  "source": "human",
+  "original_text": "매달 국내 업종 ETF 가운데 최근 6개월 동안 가장 많이 오른 3개로 갈아탄다.",
+  "universe": {
+    "kind": "kr_sector_etf",
+    "count": 30,
+    "reconstitution": "yearly_first_trading_day"
+  },
+  "execution": "next_open",
+  "weighting": "equal",
+  "interpretations": [
+    "6개월은 120거래일로 본다.",
+    "업종은 ETF 이름으로 가리고, 업종마다 시가총액이 가장 큰 ETF 하나만 쓴다.",
+    "참고한 규칙은 2026년 12월까지의 성과를 보며 고친 것이다."
+  ],
+  "rule_fixed_on": "2026-12-31",
+  "tuned_on_past_results": true,
+  "rule": {
+    "type": "rank",
+    "by": {
+      "kind": "return",
+      "n": 120
+    },
+    "order": "high",
+    "top_n": 3,
+    "rebalance": "monthly"
+  }
+}

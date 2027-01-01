@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arbiter:track-page.v1.json",
+  "$defs": {
+    "Holding": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "weight": {
+          "title": "Weight",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "weight"
+      ],
+      "title": "Holding",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "판결 뒤에도 규칙대로 굴려 본 전략 하나. 낸 사람과, 공개된 전략이면 따라가는 사람이 본다.",
+  "properties": {
+    "page_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Page Version",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "live",
+        "replay"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "note": {
+      "title": "Note",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "hold",
+        "reject"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "verdict_text": {
+      "title": "Verdict Text",
+      "type": "string"
+    },
+    "started": {
+      "format": "date",
+      "title": "Started",
+      "type": "string"
+    },
+    "as_of": {
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "columns": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Columns",
+      "type": "array"
+    },
+    "metrics": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "months": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Months",
+      "type": "array"
+    },
+    "equity": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Equity",
+      "type": "array"
+    },
+    "drawdown": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Drawdown",
+      "type": "array"
+    },
+    "holdings": {
+      "items": {
+        "$ref": "#/$defs/Holding"
+      },
+      "title": "Holdings",
+      "type": "array"
+    },
+    "signal_text": {
+      "title": "Signal Text",
+      "type": "string"
+    },
+    "joining": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Joining",
+      "type": "array"
+    },
+    "leaving": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Leaving",
+      "type": "array"
+    },
+    "next_review": {
+      "format": "date",
+      "title": "Next Review",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "note",
+    "name",
+    "verdict",
+    "verdict_text",
+    "started",
+    "as_of",
+    "columns",
+    "metrics",
+    "months",
+    "equity",
+    "drawdown",
+    "holdings",
+    "signal_text",
+    "joining",
+    "leaving",
+    "next_review"
+  ],
+  "title": "TrackPage",
+  "type": "object"
+}

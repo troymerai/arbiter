@@ -156,7 +156,8 @@ def judge(runs: dict[str, RunResult], extra: np.ndarray, trials: int, cfg: dict)
         f"연 초과 성과: 기본 비용 {base.excess_cagr:+.2%}, 비용 2배 {stress.excess_cagr:+.2%}")
     d = g["deflated_sharpe"]
     prob = metrics.deflated_sharpe(extra, trials)
-    add("deflated_sharpe", prob >= d["min_probability"], prob, d["min_probability"], f"같은 계열 시도 {trials}번 반영",
+    add("deflated_sharpe", prob >= d["min_probability"], prob, d["min_probability"],
+        f"같은 계열 시도 {trials}번 반영" if trials > 1 else "같은 계열의 첫 시도라 횟수로 깎은 것은 없음",
         d["on_fail_if_excess_positive"] if base.excess_cagr > 0 else d["on_fail"])
     near = [r for k, r in runs.items() if k.startswith("neighbor_")]
     share = sum(r.excess_cagr > 0 for r in near) / len(near) if near else 0.0
@@ -169,7 +170,7 @@ def judge(runs: dict[str, RunResult], extra: np.ndarray, trials: int, cfg: dict)
     best = max(gaps, key=gaps.get)  # type: ignore[arg-type]
     left = sum(v for y, v in gaps.items() if y != best)
     add("best_year_out", left > g["best_year_out"]["min_excess"], left, g["best_year_out"]["min_excess"],
-        f"초과 성과가 가장 컸던 {best}년을 뺀 나머지의 로그 초과 성과 합")
+        f"초과 성과가 가장 컸던 {best}년을 뺀 나머지 기간에 비교 기준보다 더 불어난 정도")
     return out
 
 
@@ -207,10 +208,11 @@ def evaluate(spec: StrategySpec, market: Market, segment: str, start: dt.date, e
         runs[f"neighbor_{k:02d}"], _ = go(f"neighbor_{k:02d}", rule, normal, note)
     extra = metrics.daily_returns(base.equity) - rf / metrics.YEAR
     days = panel.dates[first - 1 : last + 1]
-    key = f"{spec.rule_hash()}|{segment}|{start}|{end}|{market.version}|{gates_cfg['version']}|{normal.version}"
+    data = market.version_for(spec.factors())
+    key = f"{spec.rule_hash()}|{segment}|{start}|{end}|{data}|{gates_cfg['version']}|{normal.version}"
     return BacktestResult(
         result_id=f"bt-{hashlib.sha256(key.encode()).hexdigest()[:12]}", rule_hash=spec.rule_hash(),
-        segment=segment, start=panel.dates[first], end=panel.dates[last], data_version=market.version,
+        segment=segment, start=panel.dates[first], end=panel.dates[last], data_version=data,
         gates_version=gates_cfg["version"], costs_version=normal.version, runs=runs,
         gates=judge(runs, extra, trial_count, gates_cfg), trial_count=trial_count,
         equity=[(d, float(a), float(b)) for d, a, b in zip(days, base.equity, bench[1.0].equity, strict=True)],
