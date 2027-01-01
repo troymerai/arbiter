@@ -381,6 +381,69 @@ class PortfolioPage(Model):
     sources: str
 
 
+class Mark(Model):
+    """점수 하나. score는 0~100이고 막대의 길이로 쓴다."""
+
+    title: str
+    score: int
+    text: str
+
+
+class SectorTable(Model):
+    market: str
+    rows: list[list[str]]          # 업종, 1일, 1주, 1개월, 6개월, 6개월 순위
+
+
+class StateRow(Model):
+    strategy_id: int
+    name: str
+    verdict: Literal["pass", "hold", "reject"]
+    cells: list[str]               # states와 같은 차례의 연 초과수익
+
+
+class MarketPage(Model):
+    """시장 상태 화면. 시장을 보여 주기만 하고, 여기 있는 2026년 값은 전략 검증에 들어가지 않는다."""
+
+    page_version: Literal["1"] = "1"
+    as_of: date
+    changes: list[str]             # 전 거래일과 달라진 점
+    state: str                     # 지금 국면
+    state_since: date
+    state_days: int
+    state_reasons: list[str]
+    state_rule: str
+    trend: list[tuple[date, float, float]]   # 코스피, 200일 평균
+    mood: Mark                     # 공포·탐욕 지수. 이름, 점수, 구간
+    mood_before: list[Mark]        # 1주 전, 1개월 전, 1년 전
+    mood_items: list[Mark]
+    mood_method: str
+    mood_line: list[tuple[date, float, float]]  # 점수, 20일 평균
+    indexes: list[list[str]]       # 지수, 종가, 1일, 1주, 1개월, 올해
+    breadth: list[list[str]]       # 시장, 상승, 보합, 하락, 신고가, 신저가, 200일 평균 위
+    breadth_text: str
+    sectors: list[SectorTable]
+    etfs: list[list[str]]          # 종목코드, 분류, 이름, 1일, 1주, 1개월
+    etf_ranks: list[PageRow]       # title은 순위의 이름, mark는 값, text는 ETF 이름
+    states: list[str]              # 국면 이름. 첫 칸이 지금 국면
+    state_counts: list[int]
+    strategies: list[StateRow]
+    strategies_period: str
+
+
+class MarketFlows(Model):
+    """시장 상태 화면에 얹는 수급. 한국투자증권 약관 때문에 따로 두고, 밖에 공개하기 전에 이것만 가린다."""
+
+    page_version: Literal["1"] = "1"
+    as_of: date
+    changes: list[str]
+    indexes: dict[str, list[list[str]]]      # 지수마다 기간, 외국인, 기관, 개인
+    trends: dict[str, str]                   # 지수마다 외국인과 기관 수급의 흐름
+    trend_note: str
+    sectors: dict[str, dict[str, list[str]]]  # 시장, 업종마다 외국인, 기관, 개인의 1주 합과 흐름
+    etfs: dict[str, list[str]]               # 종목코드마다 외국인, 기관, 개인의 1주 합
+    etf_ranks: list[PageRow]
+
+
 class Proposal(Model):
     """말로 적은 전략을 규칙으로 옮긴 것. 낸 사람이 화면에서 확인한 뒤에야 검증한다."""
 
@@ -397,7 +460,8 @@ class Proposal(Model):
 
 
 CONTRACTS = {"strategy-spec": StrategySpec, "backtest-result": BacktestResult, "verdict-report": VerdictReport,
-             "report-page": ReportPage, "proposal": Proposal, "track-page": TrackPage, "portfolio-page": PortfolioPage}
+             "report-page": ReportPage, "proposal": Proposal, "track-page": TrackPage, "portfolio-page": PortfolioPage,
+             "market-page": MarketPage, "market-flows": MarketFlows}
 
 
 def render_schemas() -> dict[str, str]:

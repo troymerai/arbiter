@@ -36,7 +36,7 @@ class Agreement {
 
     @GetMapping("/agree")
     String show(Authentication who) {
-        return agreed(who.getName()) ? "redirect:/" : "agree";
+        return agreed(who.getName()) ? "redirect:/market" : "agree";
     }
 
     @PostMapping("/agree")
@@ -45,7 +45,7 @@ class Agreement {
             return "redirect:/agree?need";
         }
         db.sql("UPDATE members SET agreed = ?, agreed_at = now() WHERE email = ?").params(VERSION, who.getName()).update();
-        return "redirect:/";
+        return "redirect:/market";
     }
 
     @Configuration

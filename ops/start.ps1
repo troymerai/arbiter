@@ -15,6 +15,6 @@ if (Test-Web) { Write-Error '다른 곳에서 켠 웹이 8710번을 쓰고 있�
 Open-Window 'ARBITER 웹' "& '$repo\ops\web.ps1'"
 foreach ($i in 1..60) { if (Test-Web) { break }; Start-Sleep 2 }
 if (-not (Test-Web)) { Write-Error '웹이 2분 안에 열리지 않았습니다. ARBITER 웹 창의 글을 보세요'; exit 1 }
-Open-Window 'ARBITER 검증' "Set-Location '$repo\worker'; uv run --no-sync arbiter-verify work"
+Open-Window 'ARBITER 검증' "Set-Location '$repo\worker'; uv run --no-sync arbiter-collect market --missing; uv run --no-sync arbiter-verify work"
 Start-Process $web
 Write-Output "켰습니다. 주소는 $web, 처음이면 'ARBITER 웹' 창의 초대 코드로 가입하세요"

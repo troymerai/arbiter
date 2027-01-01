@@ -1,0 +1,66 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('시장 상태', 'market', ~{::main})}">
+<main>
+<div class="band"><div class="w">
+  <div class="head"><h1 class="h20">시장 상태</h1><span class="sub sm num" th:if="${page != null}" th:text="${page.as_of} + ' 종가 기준'"></span></div>
+  <p class="sub" th:if="${page == null}">표시할 데이터가 없습니다. 시세 수집이 끝나면 표시됩니다.</p>
+  <div class="now" th:if="${page != null}">
+    <div class="state"><h2 class="sub">시장 국면</h2><p class="word" th:text="${page.state}"></p>
+      <p class="sub"><th:block th:text="${page.state_since}"></th:block>부터 <th:block th:text="${page.state_days}"></th:block>거래일째</p>
+      <ul class="rows text"><li th:each="x : ${page.state_reasons}" th:text="${x}"></li></ul></div>
+    <div class="mood"><h2 class="sub">공포·탐욕 지수</h2><p class="word"><b class="num" th:text="${page.mood.score}"></b> <span th:text="${page.mood.text}"></span></p>
+      <div class="dial" aria-hidden="true"><i th:attr="data-left=${page.mood.score}"></i></div><div class="ends sub" aria-hidden="true"><span>0 공포</span><span>탐욕 100</span></div>
+      <dl><div th:each="x : ${page.mood_before}"><dt th:text="${x.title}"></dt><dd><b class="num" th:text="${x.score}"></b> <span th:text="${x.text}"></span></dd></div></dl></div>
+    <div class="diff"><h2 class="sub">전 거래일 대비</h2><ul class="rows text"><li th:each="x : ${page.changes}" th:text="${x}"></li><th:block th:if="${flows != null}"><li
+      th:each="x : ${flows.changes}" th:text="${x}"></li></th:block></ul></div>
+  </div>
+  <th:block th:if="${page != null}"><div class="key"><span>코스피</span><span>200일 평균</span></div>
+  <div class="chart" data-height="280" data-unit="2" data-title="코스피" data-names='["코스피","200일 평균"]' th:attr="data-equity=${trend}"></div>
+  <p class="soon" th:text="${page.state_rule}"></p></th:block>
+</div></div>
+<div class="w" th:if="${page != null}">
+  <section><h2>지수</h2>
+    <div class="cards"><article th:each="x : ${page.indexes}" th:with="f=${flows == null ? null : flows.indexes[x[0]]}">
+      <div class="head"><h3 th:text="${x[0]}"></h3><span class="sub sm" th:if="${f != null}">수급 흐름 <b th:class="${#strings.startsWith(flows.trends[x[0]], '개선') ? 'up' : 'down'}" th:text="${flows.trends[x[0]]}"></b></span></div>
+      <p class="level"><b class="num" th:text="${x[1]}"></b> <span class="num" th:classappend="${@words.tone(x[2])}" th:text="${x[2]}"></span></p>
+      <table><thead><tr><th>기간</th><th>등락률</th><th:block th:if="${f != null}"><th>외국인</th><th>기관</th><th>개인</th></th:block></tr></thead>
+        <tbody><tr th:each="k : ${ {'1일', '1주', '1개월', '올해'} }"><th scope="row" th:text="${k}"></th><td th:class="${@words.tone(x[kStat.index + 2])}" th:text="${x[kStat.index + 2]}"></td><th:block
+          th:if="${f != null}"><td th:each="i : ${ {1, 2, 3} }" th:with="v=${kStat.index < 3 ? f[kStat.index][i] : ''}" th:class="${@words.tone(v)}" th:text="${v}"></td></th:block></tr></tbody></table></article></div>
+    <p class="soon" th:if="${flows != null}" th:text="'순매수 금액이며 자사주 매입 같은 기타법인 거래는 표시하지 않습니다. ' + ${flows.trend_note}"></p></section>
+  <section><h2>공포·탐욕 지수</h2><div class="two half">
+    <div><div class="key"><span>지수</span><span>20일 평균</span></div>
+      <div class="chart" data-height="340" data-unit="0" data-range="[0,100]" data-title="공포·탐욕 지수" data-names='["지수","20일 평균"]' th:attr="data-equity=${moodLine}"></div></div>
+    <div><ul class="rows parts"><li th:each="x : ${page.mood_items}"><b th:text="${x.title}"></b><small th:text="${x.text}"></small><span class="bar"><i th:attr="data-width=${x.score}"></i></span><span class="num" th:text="${x.score}"></span></li></ul></div></div>
+    <p class="soon" th:text="${page.mood_method}"></p></section>
+  <section><h2>시장 폭</h2><p class="sub" th:text="${page.breadth_text}"></p>
+    <div class="two half"><div class="wide-bar" th:each="x : ${page.breadth}"><h3 th:text="${x[0]}"></h3>
+      <div class="split" aria-hidden="true"><i class="u" th:attr="data-grow=${x[1]}"></i><i class="z" th:attr="data-grow=${x[2]}"></i><i class="d" th:attr="data-grow=${x[3]}"></i></div>
+      <dl><div><dt>상승</dt><dd class="up" th:text="${x[1]}"></dd></div><div><dt>보합</dt><dd th:text="${x[2]}"></dd></div><div><dt>하락</dt><dd class="down" th:text="${x[3]}"></dd></div><div><dt>1년 신고가</dt><dd
+        th:text="${x[4]}"></dd></div><div><dt>1년 신저가</dt><dd th:text="${x[5]}"></dd></div><div><dt>200일 평균 상회</dt><dd th:text="${x[6]}"></dd></div></dl></div></div></section>
+  <section><h2>업종별 수익률<th:block th:if="${flows != null}">과 수급</th:block></h2><p class="sub">최근 6개월 수익률이 높은 순서입니다.<th:block th:if="${flows != null}"> 수급은 최근 1주 순매수 금액입니다.</th:block></p>
+    <div class="two half"><div th:each="t : ${page.sectors}"><h3 th:text="${t.market}"></h3><div class="scroll" tabindex="0" role="region" th:attr="aria-label=${t.market} + ' 업종별 수익률'"><table class="tint">
+      <thead><tr><th>업종</th><th>6개월</th><th>1개월</th><th>1주</th><th>1일</th><th:block th:if="${flows != null}"><th>외국인</th><th>기관</th><th>개인</th><th>수급 흐름</th></th:block></tr></thead>
+      <tbody><tr th:each="x : ${t.rows}" th:with="f=${flows == null ? null : flows.sectors[t.market][x[0]]}"><th scope="row"><i th:text="${x[5]}"></i><th:block th:text="${x[0]}"></th:block></th><td
+        th:each="i : ${ {4, 3, 2, 1} }" th:text="${x[i]}"></td><th:block th:if="${flows != null}"><td th:each="i : ${ {0, 1, 2, 3} }" th:text="${f == null ? '-' : f[i]}"></td></th:block></tr></tbody></table></div></div></div></section>
+  <div class="two right">
+    <section><h2>대표 ETF</h2><p class="sub">분류별로 시가총액이 가장 큰 ETF입니다.<th:block th:if="${flows != null}"> 수급은 최근 1주 순매수 금액입니다.</th:block></p>
+      <div class="scroll" tabindex="0" role="region" aria-label="대표 ETF"><table class="tint">
+      <thead><tr><th>ETF</th><th>1개월</th><th>1주</th><th>1일</th><th:block th:if="${flows != null}"><th>외국인</th><th>기관</th><th>개인</th></th:block></tr></thead>
+      <tbody><tr th:each="x : ${page.etfs}" th:with="f=${flows == null ? null : flows.etfs[x[0]]}"><th scope="row"><th:block th:text="${x[1]}"></th:block><small th:text="${x[2]}"></small></th><td
+        th:each="i : ${ {5, 4, 3} }" th:text="${x[i]}"></td><th:block th:if="${flows != null}"><td th:each="i : ${ {0, 1, 2} }" th:text="${f == null ? '-' : f[i]}"></td></th:block></tr></tbody></table></div></section>
+    <section><h2>ETF 순위</h2><p class="sub">시가총액 1,000억 원 이상이 대상입니다. 수익률 순위에서는 레버리지, 인버스, 커버드콜을 제외합니다.</p>
+      <div class="ranks"><th:block th:if="${flows != null}"><th:block th:each="name : ${ {'외국인 순매수', '기관 순매수', '개인 순매수', '외국인 순매도', '기관 순매도', '개인 순매도'} }"><div
+        th:replace="~{::rank(${name}, '1주', ${flows.etf_ranks})}"></div></th:block></th:block>
+        <th:block th:each="name : ${ {'1개월 상승률', '1개월 하락률', '거래대금'} }"><div th:replace="~{::rank(${name}, ${name == '거래대금' ? '1일' : ''}, ${page.etf_ranks})}"></div></th:block></div></section>
+  </div>
+  <section th:unless="${#lists.isEmpty(page.strategies)}"><h2>국면별 전략 성과</h2><p class="sub" th:text="${page.strategies_period} + ' 검증 결과를 시장 국면별로 나눈 벤치마크 대비 연 초과수익입니다. 현재 국면의 성과가 높은 순서입니다.'"></p>
+    <div class="scroll" tabindex="0" role="region" aria-label="국면별 전략 성과"><table class="tint states">
+      <thead><tr><th>전략</th><th th:each="s : ${page.states}" th:classappend="${sStat.first ? 'here' : ''}"><th:block th:text="${s}"></th:block><small th:text="${sStat.first ? '현재 국면, ' : ''} + ${page.state_counts[sStat.index]} + '일'"></small></th></tr></thead>
+      <tbody><tr th:each="x : ${page.strategies}"><th scope="row"><a th:href="@{/strategies/{id}/report(id=${x.strategy_id})}"><span class="tag" th:replace="~{parts :: tag(${x.verdict})}"></span><b th:text="${x.name}"></b></a></th><td
+        th:each="v : ${x.cells}" th:text="${v}"></td></tr></tbody></table></div></section>
+</div>
+<div th:remove="all"><div th:fragment="rank(name, when, rows)"><h3><th:block th:text="${name}"></th:block> <small th:text="${when}"></small></h3>
+  <ol class="rows"><li th:each="r : ${rows}" th:if="${r.title == name}"><span th:text="${r.text}"></span><span class="num" th:classappend="${name == '거래대금' ? '' : @words.tone(r.mark)}" th:text="${r.mark}"></span></li></ol></div></div>
+<script th:src="@{/report.js}"></script>
+</main>
+</html>

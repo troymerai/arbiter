@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arbiter:market-flows.v1.json",
+  "$defs": {
+    "PageRow": {
+      "additionalProperties": false,
+      "description": "화면의 한 줄. 숫자는 이미 글자로 바꿔 두었다. 웹은 다시 계산하거나 반올림하지 않는다.",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "good",
+            "warn",
+            "bad",
+            "none"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "mark": {
+          "title": "Mark",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "state",
+        "mark"
+      ],
+      "title": "PageRow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "시장 상태 화면에 얹는 수급. 한국투자증권 약관 때문에 따로 두고, 밖에 공개하기 전에 이것만 가린다.",
+  "properties": {
+    "page_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Page Version",
+      "type": "string"
+    },
+    "as_of": {
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "changes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "indexes": {
+      "additionalProperties": {
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": "array"
+      },
+      "title": "Indexes",
+      "type": "object"
+    },
+    "trends": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Trends",
+      "type": "object"
+    },
+    "trend_note": {
+      "title": "Trend Note",
+      "type": "string"
+    },
+    "sectors": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": "object"
+      },
+      "title": "Sectors",
+      "type": "object"
+    },
+    "etfs": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Etfs",
+      "type": "object"
+    },
+    "etf_ranks": {
+      "items": {
+        "$ref": "#/$defs/PageRow"
+      },
+      "title": "Etf Ranks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "as_of",
+    "changes",
+    "indexes",
+    "trends",
+    "trend_note",
+    "sectors",
+    "etfs",
+    "etf_ranks"
+  ],
+  "title": "MarketFlows",
+  "type": "object"
+}

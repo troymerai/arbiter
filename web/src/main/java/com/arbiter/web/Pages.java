@@ -25,6 +25,10 @@ class Pages {
         });
     }
 
+    String write(Object part) {
+        return json.writeValueAsString(part);
+    }
+
     /** 기록장처럼 고칠 수 없는 곳에 저장된 글은 화면에 보일 말로 바꿔 읽는다. */
     @SuppressWarnings("unchecked")
     Map<String, Object> said(String text) {

@@ -1,0 +1,343 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arbiter:market-page.v1.json",
+  "$defs": {
+    "Mark": {
+      "additionalProperties": false,
+      "description": "점수 하나. score는 0~100이고 막대의 길이로 쓴다.",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "score",
+        "text"
+      ],
+      "title": "Mark",
+      "type": "object"
+    },
+    "PageRow": {
+      "additionalProperties": false,
+      "description": "화면의 한 줄. 숫자는 이미 글자로 바꿔 두었다. 웹은 다시 계산하거나 반올림하지 않는다.",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "good",
+            "warn",
+            "bad",
+            "none"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "mark": {
+          "title": "Mark",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "state",
+        "mark"
+      ],
+      "title": "PageRow",
+      "type": "object"
+    },
+    "SectorTable": {
+      "additionalProperties": false,
+      "properties": {
+        "market": {
+          "title": "Market",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "market",
+        "rows"
+      ],
+      "title": "SectorTable",
+      "type": "object"
+    },
+    "StateRow": {
+      "additionalProperties": false,
+      "properties": {
+        "strategy_id": {
+          "title": "Strategy Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "hold",
+            "reject"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "cells": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cells",
+          "type": "array"
+        }
+      },
+      "required": [
+        "strategy_id",
+        "name",
+        "verdict",
+        "cells"
+      ],
+      "title": "StateRow",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "시장 상태 화면. 시장을 보여 주기만 하고, 여기 있는 2026년 값은 전략 검증에 들어가지 않는다.",
+  "properties": {
+    "page_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Page Version",
+      "type": "string"
+    },
+    "as_of": {
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "changes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    },
+    "state_since": {
+      "format": "date",
+      "title": "State Since",
+      "type": "string"
+    },
+    "state_days": {
+      "title": "State Days",
+      "type": "integer"
+    },
+    "state_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "State Reasons",
+      "type": "array"
+    },
+    "state_rule": {
+      "title": "State Rule",
+      "type": "string"
+    },
+    "trend": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Trend",
+      "type": "array"
+    },
+    "mood": {
+      "$ref": "#/$defs/Mark"
+    },
+    "mood_before": {
+      "items": {
+        "$ref": "#/$defs/Mark"
+      },
+      "title": "Mood Before",
+      "type": "array"
+    },
+    "mood_items": {
+      "items": {
+        "$ref": "#/$defs/Mark"
+      },
+      "title": "Mood Items",
+      "type": "array"
+    },
+    "mood_method": {
+      "title": "Mood Method",
+      "type": "string"
+    },
+    "mood_line": {
+      "items": {
+        "maxItems": 3,
+        "minItems": 3,
+        "prefixItems": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Mood Line",
+      "type": "array"
+    },
+    "indexes": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Indexes",
+      "type": "array"
+    },
+    "breadth": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Breadth",
+      "type": "array"
+    },
+    "breadth_text": {
+      "title": "Breadth Text",
+      "type": "string"
+    },
+    "sectors": {
+      "items": {
+        "$ref": "#/$defs/SectorTable"
+      },
+      "title": "Sectors",
+      "type": "array"
+    },
+    "etfs": {
+      "items": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Etfs",
+      "type": "array"
+    },
+    "etf_ranks": {
+      "items": {
+        "$ref": "#/$defs/PageRow"
+      },
+      "title": "Etf Ranks",
+      "type": "array"
+    },
+    "states": {
+      "items": {
+        "type": "string"
+      },
+      "title": "States",
+      "type": "array"
+    },
+    "state_counts": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "State Counts",
+      "type": "array"
+    },
+    "strategies": {
+      "items": {
+        "$ref": "#/$defs/StateRow"
+      },
+      "title": "Strategies",
+      "type": "array"
+    },
+    "strategies_period": {
+      "title": "Strategies Period",
+      "type": "string"
+    }
+  },
+  "required": [
+    "as_of",
+    "changes",
+    "state",
+    "state_since",
+    "state_days",
+    "state_reasons",
+    "state_rule",
+    "trend",
+    "mood",
+    "mood_before",
+    "mood_items",
+    "mood_method",
+    "mood_line",
+    "indexes",
+    "breadth",
+    "breadth_text",
+    "sectors",
+    "etfs",
+    "etf_ranks",
+    "states",
+    "state_counts",
+    "strategies",
+    "strategies_period"
+  ],
+  "title": "MarketPage",
+  "type": "object"
+}

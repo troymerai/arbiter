@@ -23,7 +23,7 @@ class SecurityConfig {
                         .requestMatchers("/login", "/join", "/app.css", "/fonts/**", "/error").permitAll()
                         .requestMatchers("/invites/**", "/ops").hasRole("TEAM")
                         .anyRequest().authenticated())
-                .formLogin(f -> f.loginPage("/login").usernameParameter("email").defaultSuccessUrl("/", true))
+                .formLogin(f -> f.loginPage("/login").usernameParameter("email").defaultSuccessUrl("/market", true))
                 .logout(l -> l.logoutSuccessUrl("/login"))
                 .headers(h -> h.contentSecurityPolicy(c -> c.policyDirectives(
                         // 글꼴까지 모두 이 서버의 파일만 쓴다

@@ -19,7 +19,8 @@ kis:
   paths:
     investor_flow: /uapi/domestic-stock/v1/quotations/investor-trade-by-stock-daily
     stock_info: /uapi/domestic-stock/v1/quotations/search-stock-info
-  last_date: "2025-12-31"       # 봉인 구간(2026년)의 수급은 받지 않는다
+    index_flow: /uapi/domestic-stock/v1/quotations/inquire-investor-daily-by-market   # 시장 상태 탭에서만 쓴다
+  last_date: "2025-12-31"       # 전략 검증용 수급의 끝. 2026년 수급은 market_now가 따로 받아 시장 상태 탭에만 쓴다
   pause_seconds: 0.15           # 재 보니 1초에 두 번 안팎까지 받아 준다. 간격을 늘리면 덜 막히지만 두 배 가까이 걸렸다
   retry_seconds: 0.3
 # 출처: 금융감독원 전자공시시스템(DART) 오픈API. 하루 20,000번까지 부를 수 있다

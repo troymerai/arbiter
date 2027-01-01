@@ -20,10 +20,13 @@ from arbiter.contracts import StrategySpec, VerdictReport
 from arbiter.jobs.interpret import propose
 from arbiter.jobs.portfolio import Judged, build
 from arbiter.jobs.report_page import make_page
+from arbiter.market_now.page import build as market_build
+from arbiter.market_now.page import build_flows
 from arbiter.settings import REPO
 
 from .conftest import random_market
 from .fake_llm import FakeLLM
+from .fake_now import FakeConn, fake_now
 
 
 def main() -> None:
@@ -55,7 +58,12 @@ def main() -> None:
     whole, track = (x.model_dump(mode="json") for x in (whole, tracks[1]))
     for p in (whole, track):
         p["equity"], p["drawdown"] = p["equity"][::20], p["drawdown"][::20]
-    for name, data in (("portfolio-page.fake.json", whole), ("track-page.fake.json", track), ("backtest-result.fake.json", out["result"]), ("verdict-report.fake.json", out["report"]),
+    now = fake_now()
+    market_page = market_build(now, FakeConn(now))
+    flows = build_flows(now, market_page).model_dump(mode="json")
+    market_page = market_page.model_dump(mode="json")
+    market_page["trend"], market_page["mood_line"] = market_page["trend"][::20], market_page["mood_line"][::20]
+    for name, data in (("market-page.fake.json", market_page), ("market-flows.fake.json", flows), ("portfolio-page.fake.json", whole), ("track-page.fake.json", track), ("backtest-result.fake.json", out["result"]), ("verdict-report.fake.json", out["report"]),
                        ("report-page.fake.json", page), ("proposal.fake.json", proposal)):
         (folder / name).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
         print(name)

@@ -28,6 +28,8 @@
   function line(box) {
     const names = box.dataset.names ? JSON.parse(box.dataset.names) : ['전략', '벤치마크'];
     const low = box.classList.contains('low'), title = box.dataset.title || '누적 수익률';
+    const level = box.dataset.unit, range = box.dataset.range && JSON.parse(box.dataset.range);   // unit이 있으면 수익률이 아니라 값 그대로 그린다
+    const say = level ? (v) => v.toLocaleString('ko-KR', { minimumFractionDigits: +level, maximumFractionDigits: +level }) : percent;
     const source = JSON.parse(box.dataset.equity || box.dataset.drawdown);
     if (source.length < 2) return;
     let data, x, y, n, at, cursor, dots;
@@ -36,6 +38,7 @@
     box.tabIndex = 0;
 
     function cut(days) {                                            // days가 없으면 전체
+      if (level) { data = source; n = data.length; at = n - 1; return; }
       const from = days ? Math.max(0, source.length - 1 - days) : 0, first = source[from];
       data = source.slice(from).map(([d, a, b]) => days ? [d, a / first[1] - 1, b / first[2] - 1] : [d, a - 1, b - 1]);
       n = data.length; at = n - 1;
@@ -46,19 +49,19 @@
     function paint() {
       const W = box.clientWidth, small = W < 600, H = low ? (small ? 130 : 160) : Math.max(+box.dataset.height || (small ? 240 : 330), Math.min(420, Math.round(W * .28)));
       const values = data.flatMap((d) => [d[1], d[2]]);
-      let lo = Math.min(0, ...values), hi = Math.max(0, ...values);
-      const pad = (hi - lo) * 0.06 || 0.01;
-      lo -= lo < 0 ? pad : 0; hi += hi > 0 ? pad : 0;
+      let [lo, hi] = range || (level ? [Math.min(...values), Math.max(...values)] : [Math.min(0, ...values), Math.max(0, ...values)]);
+      const pad = range ? 0 : (hi - lo) * 0.06 || 0.01;
+      lo -= level || lo < 0 ? pad : 0; hi += level || hi > 0 ? pad : 0;
       const R = hi > 9.9 ? 62 : 52, T = 10, B = 26, raw = (hi - lo) / (H > 260 ? 5 : 3), ten = 10 ** Math.floor(Math.log10(raw));
       const step = [1, 2, 5, 10].map((k) => k * ten).find((k) => k >= raw);
       x = (i) => i / (n - 1) * (W - R - 6) + 1;
       y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
       const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label':
-        `${title} 그래프. ${day(data[n - 1][0])} ${names[0]} ${percent(data[n - 1][1])}, ${names[1]} ${percent(data[n - 1][2])}.` });
+        `${title} 그래프. ${day(data[n - 1][0])} ${names[0]} ${say(data[n - 1][1])}, ${names[1]} ${say(data[n - 1][2])}.` });
       for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) {
-        const zero = Math.abs(v) < step / 9;
+        const zero = !level && Math.abs(v) < step / 9;
         root.append(svg('line', { class: zero ? 'zero' : 'grid', x1: 0, x2: W - R, y1: y(v), y2: y(v) }),
-          svg('text', { x: W, y: y(v) + 4, 'text-anchor': 'end' }, zero ? '0%' : percent(v, step < 0.01 ? 1 : 0)));
+          svg('text', { x: W, y: y(v) + 4, 'text-anchor': 'end' }, level ? (v || 0).toLocaleString('ko-KR') : zero ? '0%' : percent(v, step < 0.01 ? 1 : 0)));
       }
       const years = +data[n - 1][0].slice(0, 4) - +data[0][0].slice(0, 4) >= 2, size = years ? 4 : 7, ticks = [];
       data.forEach((d, i) => { if (i && d[0].slice(0, size) !== data[i - 1][0].slice(0, size)) ticks.push(i); });
@@ -92,7 +95,7 @@
       cursor.firstChild.setAttribute('x1', px); cursor.firstChild.setAttribute('x2', px);
       dots.forEach((dot, k) => { dot.setAttribute('cx', px); dot.setAttribute('cy', y(d[k + 1])); });
       tip.replaceChildren(day(d[0]), ...names.slice(0, 2).map((name, k) => {
-        const row = html('div'); row.append(html('b', percent(d[k + 1])), name); return row;
+        const row = html('div'); row.append(html('b', say(d[k + 1])), name); return row;
       }));
       tip.hidden = false;
       const right = px + 14 + tip.offsetWidth > box.clientWidth;
@@ -172,6 +175,18 @@
   all('.bars').forEach(bars);
   all('.heat').forEach(heat);
   all('.cr td').forEach((cell) => { const c = parseFloat(cell.textContent); if (!isNaN(c)) wash(cell, c < 0 ? 'down' : 'brand', c * c * 42); });
+  all('[data-left]').forEach((i) => { i.style.left = `${i.dataset.left}%`; });
+  all('[data-width]').forEach((i) => { i.style.width = `${i.dataset.width}%`; });
+  all('[data-grow]').forEach((i) => { i.style.flexGrow = i.dataset.grow.replace(/,/g, ''); });
+  const amount = (text) => parseFloat(text.replace(/,/g, '')) * (text.endsWith('조') ? 10000 : 1);  // 억 원
+  all('.tint').forEach((table) => {                                 // 칸마다 그 열에서 가장 큰 값에 견주어 칠한다
+    const rows = all('tbody tr', table).map((tr) => all('td', tr));
+    for (let k = 0; k < (rows[0] || []).length; k++) {
+      const group = table.classList.contains('states') ? rows.flat() : rows.map((r) => r[k]);
+      const values = group.map((c) => Math.abs(amount(c.textContent))).filter((v) => !isNaN(v)), most = Math.max(...values) || 1;
+      rows.forEach((r) => { const v = amount(r[k].textContent); if (v && /^[+-]/.test(r[k].textContent)) wash(r[k], v > 0 ? 'up' : 'down', (Math.abs(v) / most) ** .6 * 40); });
+    }
+  });
   for (const part of ['.track:not(.two-th)', '.track.two-th']) {
     const tracks = all(part), most = Math.max(...tracks.map((t) => Math.abs(parseFloat(t.dataset.value)))) || 1;
     tracks.forEach((t) => { t.firstElementChild.style.width = `${Math.abs(parseFloat(t.dataset.value)) / most * 100}%`; });

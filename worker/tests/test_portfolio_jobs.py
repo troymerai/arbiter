@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import random
 from dataclasses import replace
 
 import numpy as np
@@ -200,7 +201,7 @@ def test_seed_and_store_can_run_twice(made, tmp_path, random_market):
     except psycopg.Error:
         pytest.skip("arbiter_test가 준비되지 않았다. ops/web.ps1 test를 먼저 돌린다")
     with conn:
-        j = judged(1, "momentum", "reject", top_n=int(np.random.default_rng().integers(1, 500)))
+        j = judged(1, "momentum", "reject", filters=[{"left": {"kind": "close"}, "op": ">", "right": random.random()}])  # 시험 DB에 없던 규칙
         name = f"vr-test-{j.spec.rule_hash()}"
         numbers = json.loads((EXAMPLES / "backtest-result.fake.json").read_text(encoding="utf-8"))
         for stem, report in ((f"{name}-z", j.report | {"report_id": f"{name}-z", "verdict": "hold"}),  # 먼저 만든 것
