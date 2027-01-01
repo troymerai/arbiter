@@ -1,0 +1,11 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<ul class="rows" th:fragment="rows(items)">
+  <li th:each="x : ${items}">
+    <span class="mark" th:classappend="${x.state}" th:text="${x.mark}"></span>
+    <div><b th:text="${x.title}"></b>
+      <p th:unless="${#strings.isEmpty(x.text)}" th:text="${x.text}"></p>
+      <small th:unless="${#strings.isEmpty(x.note)}" th:text="${x.note}"></small></div>
+  </li>
+</ul>
+</html>

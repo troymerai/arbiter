@@ -12,31 +12,32 @@ import org.springframework.web.bind.annotation.RequestParam;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
-/** 전략 내기, 내 대기열, 모두의 검증 기록장. 보고서 화면은 아직 없다. */
+/** 전략 내기와 내 검증 목록. */
 @Controller
 class StrategyController {
 
-    record Row(long id, String name, int version, String status, String verdict, boolean draft, LocalDateTime createdAt,
-               String error) {
+    /** 아직 맡기지 않은 글. */
+    record Writing(long id, String text, String status) {
     }
 
-    record LedgerRow(long id, String name, String family, String ruleHash, String verdict, boolean draft,
-                     LocalDateTime createdAt) {
+    /** 따라가는 ARBITER의 전략. gain과 usual은 추적한 기간의 수익률과 같은 종목군의 평균이다. */
+    record Followed(long id, String name, String verdict, String asOf, String gain, String usual) {
     }
 
     private final JdbcClient db;
     private final Members members;
+    private final Verifications verifications;
     private final SpecValidator validator;
     private final JsonMapper json;
     private final int maxWaiting;
 
-    StrategyController(JdbcClient db, Members members, SpecValidator validator, JsonMapper json,
+    StrategyController(JdbcClient db, Members members, Verifications verifications, SpecValidator validator, JsonMapper json,
                        @Value("${arbiter.max-waiting}") int maxWaiting) {
         this.db = db;
         this.members = members;
+        this.verifications = verifications;
         this.validator = validator;
         this.json = json;
         this.maxWaiting = maxWaiting;
@@ -50,11 +51,9 @@ class StrategyController {
     @PostMapping("/strategies")
     @Transactional
     public String submit(@RequestParam String spec, Authentication who, Model model) {
-        long owner = members.idOf(who);
+        long owner = members.lock(who);
         List<String> problems = spec.length() > 40_000 ? List.of("명세가 너무 깁니다.") : validator.problems(spec);
-        // 회원 줄을 잠가서 같은 사람이 동시에 여러 번 내도 개수 제한이 지켜진다
-        db.sql("SELECT id FROM members WHERE id = ? FOR UPDATE").param(owner).query(Long.class).single();
-        if (problems.isEmpty() && waiting(owner) >= maxWaiting) {
+        if (problems.isEmpty() && verifications.waiting(owner) >= maxWaiting) {
             problems = List.of("대기 중인 검증이 " + maxWaiting + "개입니다. 끝난 뒤에 다시 내 주세요.");
         }
         if (!problems.isEmpty()) {
@@ -72,30 +71,26 @@ class StrategyController {
         return "redirect:/?sent";
     }
 
-    @GetMapping("/ledger")
-    String ledger(Model model) {
-        model.addAttribute("rows", db.sql("""
-                SELECT l.id, coalesce(s.name, l.report -> 'spec' ->> 'name') AS name, l.family, l.rule_hash, l.verdict,
-                       l.draft, l.created_at AT TIME ZONE 'Asia/Seoul' AS created_at
-                FROM verdict_ledger l LEFT JOIN strategies s ON s.id = l.strategy_id
-                ORDER BY l.id DESC LIMIT 200""").query(LedgerRow.class).list());
-        return "ledger";
-    }
-
-    private long waiting(long owner) {
-        return db.sql("""
-                SELECT count(*) FROM verify_queue q JOIN strategies s ON s.id = q.strategy_id
-                WHERE s.owner_id = ? AND q.status IN ('queued', 'running')""").param(owner).query(Long.class).single();
-    }
-
     private String show(long owner, Model model) {
-        model.addAttribute("rows", db.sql("""
-                SELECT q.id, s.name, s.version, q.status, l.verdict, coalesce(l.draft, false) AS draft,
-                       q.created_at AT TIME ZONE 'Asia/Seoul' AS created_at, q.error
-                FROM verify_queue q JOIN strategies s ON s.id = q.strategy_id
-                LEFT JOIN LATERAL (SELECT verdict, draft FROM verdict_ledger v WHERE v.queue_id = q.id
-                                   ORDER BY v.id DESC LIMIT 1) l ON true  -- 초안 뒤에 확정 판정이 더해질 수 있다
-                WHERE s.owner_id = ? ORDER BY q.id DESC LIMIT 50""").param(owner).query(Row.class).list());
+        List<Verifications.Row> rows = verifications.of(owner);
+        List<Writing> writings = db.sql("""
+                SELECT d.id, left(d.text, 80) AS text, d.status FROM drafts d
+                WHERE d.owner_id = ? AND d.created_at > now() - interval '7 days'
+                  AND NOT EXISTS (SELECT 1 FROM strategies s WHERE s.draft_id = d.id)
+                  AND NOT EXISTS (SELECT 1 FROM drafts n WHERE n.owner_id = d.owner_id AND n.id > d.id AND n.text = d.text)
+                ORDER BY d.id DESC LIMIT 3""").param(owner).query(Writing.class).list();
+        model.addAttribute("rows", rows);
+        model.addAttribute("followed", db.sql("""
+                SELECT s.id, s.name, l.verdict, t.as_of::text AS as_of, t.page #>> '{metrics,0,1}' AS gain,
+                       t.page #>> '{metrics,0,2}' AS usual
+                FROM follows f JOIN strategies s ON s.id = f.strategy_id AND s.shared
+                JOIN LATERAL (SELECT verdict FROM verdict_ledger v WHERE v.strategy_id = s.id ORDER BY v.id DESC LIMIT 1) l ON true
+                LEFT JOIN LATERAL (SELECT as_of, page FROM track_pages p WHERE p.strategy_id = s.id
+                                   ORDER BY kind = 'live' DESC, as_of DESC LIMIT 1) t ON true
+                WHERE f.member_id = ? ORDER BY f.created_at DESC""").param(owner).query(Followed.class).list());
+        model.addAttribute("writings", writings);
+        model.addAttribute("moving", rows.stream().anyMatch(Verifications.Row::moving)
+                || writings.stream().anyMatch(w -> w.status().equals("queued") || w.status().equals("running")));
         return "home";
     }
 }

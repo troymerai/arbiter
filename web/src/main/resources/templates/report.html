@@ -1,0 +1,58 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${row.name}, ~{::section})}">
+<section class="report">
+  <p class="verdict"><th:block th:replace="~{state :: state(${row})}"></th:block></p>
+  <p th:if="${row.moving()}"><th:block th:replace="~{state :: wait(${row})}"></th:block></p>
+  <p th:if="${row.reason()}" class="bad" th:text="${row.reason()}"></p>
+  <p th:if="${row.status == 'done' and page == null}">이 검증의 화면 자료가 없습니다.</p>
+  <th:block th:if="${page != null}" th:object="${page}">
+    <p class="lead" th:text="*{headline}"></p>
+    <p class="facts" th:text="${#strings.listJoin(page.facts, '. ')} + '.'"></p>
+
+    <h2>왜 이런 판정이 나왔나</h2>
+    <ul><li th:each="x : *{reasons}" th:text="${x}"></li></ul>
+
+    <h2>누적 수익 (비용을 뺀 값)</h2>
+    <figure class="chart" th:attr="data-equity=${equity}"></figure>
+    <p th:if="${strategy}"><a th:href="@{/strategies/{id}(id=${strategy})}">판결 뒤에 어떻게 움직였는지 보기</a></p>
+
+    <h2>성과</h2>
+    <table class="numbers">
+      <thead><tr><th>지표</th><th>전략</th><th>비교 기준</th></tr></thead>
+      <tbody><tr th:each="x : *{metrics}"><td th:each="v : ${x}" th:text="${v}"></td></tr></tbody>
+    </table>
+    <table class="numbers">
+      <thead><tr><th>연도</th><th>전략</th><th>비교 기준</th><th>차이</th></tr></thead>
+      <tbody><tr th:each="x : *{years}"><td th:each="v : ${x}" th:text="${v}"></td></tr></tbody>
+    </table>
+
+    <h2>관문</h2>
+    <ul th:replace="~{rows :: rows(*{gates})}"></ul>
+
+    <h2>가장 강한 반박</h2>
+    <p th:text="*{strongest_rebuttal}"></p>
+    <ul th:replace="~{rows :: rows(*{rebuttals})}"></ul>
+    <p th:if="*{#lists.isEmpty(rebuttals)}">나온 반박이 없다.</p>
+
+    <h2>더 돌린 검사</h2>
+    <ul th:replace="~{rows :: rows(*{checks})}"></ul>
+
+    <h2>판정이 뒤집힐 수 있는 조건</h2>
+    <p th:unless="*{#strings.isEmpty(flip_intro)}" th:text="*{flip_intro}"></p>
+    <ul><li th:each="x : *{flip_conditions}" th:text="${x}"></li></ul>
+
+    <h2>검증한 규칙</h2>
+    <blockquote th:text="*{original_text}"></blockquote>
+    <ul><li th:each="x : *{rule}" th:text="${x}"></li></ul>
+    <th:block th:unless="*{#lists.isEmpty(interpretations)}">
+      <h3>해석한 부분</h3>
+      <ul><li th:each="x : *{interpretations}" th:text="${x}"></li></ul>
+    </th:block>
+
+    <h2>알아 둘 점</h2>
+    <ul><li th:each="x : *{cautions}" th:text="${x}"></li></ul>
+    <p class="facts" th:text="*{sources}"></p>
+    <script th:src="@{/report.js}"></script>
+  </th:block>
+</section>
+</html>

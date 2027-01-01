@@ -9,15 +9,19 @@
 </head>
 <body>
 <header>
-  <strong>ARBITER</strong>
+  <a class="brand" th:href="@{/}">ARBITER</a>
   <nav sec:authorize="isAuthenticated()">
-    <a th:href="@{/}">내 검증</a>
-    <a th:href="@{/ledger}">검증 기록장</a>
+    <a th:href="@{/}">내 검증 <span class="count" th:if="${unseen != null and unseen > 0}"
+      th:text="'새 결과 ' + ${unseen}"></span></a>
+    <a th:href="@{/portfolio}">모의 포트폴리오</a>
+    <a th:href="@{/ledger}">검증 기록</a>
     <a sec:authorize="hasRole('TEAM')" th:href="@{/invites}">초대</a>
+    <a sec:authorize="hasRole('TEAM')" th:href="@{/ops}">운영 기록</a>
     <form th:action="@{/logout}" method="post"><button class="plain">로그아웃</button></form>
   </nav>
 </header>
 <main><h1 th:text="${title}">제목</h1><div th:replace="${content}"></div></main>
+<script th:if="${moving}" th:src="@{/refresh.js}" th:data-seconds="${refresh ?: 15}"></script>
 <footer>과거 성과는 앞으로의 수익을 보장하지 않습니다. 매매를 권하지 않습니다.</footer>
 </body>
 </html>

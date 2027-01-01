@@ -1,0 +1,7 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${status == 404 ? '없는 화면입니다' : '문제가 생겼습니다'}, ~{::section})}">
+<section>
+  <p th:text="${status == 404 ? '주소가 틀렸거나 볼 수 없는 화면입니다.' : '잠시 뒤에 다시 해 주세요.'}"></p>
+  <p><a th:href="@{/}">내 검증으로 가기</a></p>
+</section>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${s.name}, ~{::section})}">
+<section class="report">
+  <p class="verdict" th:if="${s.verdict}"><span class="mark" th:classappend="${s.verdict}"
+    th:text="${s.verdict == 'pass' ? '통과' : s.verdict == 'hold' ? '판단 보류' : '기각'}"></span> <small th:if="${s.draft}">초안</small></p>
+  <div class="row">
+    <a th:if="${s.shared}" th:href="@{/strategies/{id}/report(id=${s.id})}">판결 보고서 보기</a>
+    <a th:if="${!s.shared and s.job != null}" th:href="@{/verifications/{id}(id=${s.job})}">판결 보고서 보기</a>
+    <form th:if="${!s.mine}" th:action="@{/strategies/{id}/follow(id=${s.id})}" method="post">
+      <button name="on" th:value="${!s.followed}" th:classappend="${s.followed ? 'plain' : ''}"
+        th:text="${s.followed ? '따라가기 그만두기' : '따라가기'}"></button></form>
+  </div>
+  <form th:if="${s.mine and !s.shared and s.verdict == 'pass'}" th:action="@{/strategies/{id}/joins(id=${s.id})}" method="post" class="note">
+    <p th:text="${s.joins ? '이 전략을 모의 포트폴리오에 넣어도 좋다고 하셨습니다.' : '이 전략을 모두가 보는 모의 포트폴리오에 넣을까요? 이름과 규칙은 보이지 않고 비중과 수익만 보입니다.'}"></p>
+    <button name="on" th:value="${!s.joins}" th:text="${s.joins ? '빼기' : '넣어도 좋다'}"></button>
+  </form>
+
+  <p th:if="${page == null}" class="note">아직 추적한 자료가 없습니다. 판결이 나온 전략은 다음 갱신 때부터 보입니다.</p>
+  <th:block th:if="${page != null}">
+    <p class="note" th:unless="${#strings.isEmpty(page.note)}" th:text="${page.note}"></p>
+    <p class="facts" th:text="${page.started} + '부터 ' + ${page.as_of} + '까지. 다음 재심사는 ' + ${page.next_review} + ' 이후 첫 거래일.'"></p>
+    <th:block th:replace="~{parts :: charts}"></th:block>
+
+    <h2>핵심 지표</h2>
+    <div class="scroll"><table th:replace="~{parts :: table('지표', ${page.columns}, ${page.metrics})}"></table></div>
+    <details><summary>달마다 보기</summary>
+      <table th:replace="~{parts :: table('달', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.months})}"></table></details>
+
+    <h2>규칙이 가리키는 변화</h2>
+    <p th:if="${#lists.isEmpty(page.joining) and #lists.isEmpty(page.leaving)}">마지막 날 종가로 보면 바뀌는 종목이 없습니다.</p>
+    <th:block th:unless="${#lists.isEmpty(page.joining) and #lists.isEmpty(page.leaving)}">
+      <p th:text="${page.signal_text}"></p>
+      <dl class="moves">
+        <dt>새로 조건에 맞은 종목</dt><dd th:text="${#lists.isEmpty(page.joining) ? '없음' : #strings.listJoin(page.joining, ', ')}"></dd>
+        <dt>조건에서 벗어난 종목</dt><dd th:text="${#lists.isEmpty(page.leaving) ? '없음' : #strings.listJoin(page.leaving, ', ')}"></dd>
+      </dl>
+    </th:block>
+
+    <h2>모의 계좌에 담긴 종목 <small th:text="${#lists.size(page.holdings)} + '개'"></small></h2>
+    <p th:if="${#lists.isEmpty(page.holdings)}">지금은 담긴 종목이 없고 모두 현금입니다.</p>
+    <table class="numbers" th:unless="${#lists.isEmpty(page.holdings)}">
+      <thead><tr><th>종목</th><th>비중</th></tr></thead>
+      <tbody><tr th:each="h : ${page.holdings}"><td><span th:text="${h.name}"></span> <small th:text="${h.code}"></small></td>
+        <td th:text="${h.weight}"></td></tr></tbody>
+    </table>
+    <p class="facts">조건에 맞는 종목을 규칙대로 적은 것이며 매매를 권하지 않습니다. 시세 출처는 금융위원회와 공공데이터포털입니다.</p>
+  </th:block>
+</section>
+</html>

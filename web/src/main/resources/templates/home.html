@@ -1,32 +1,55 @@
 <!doctype html>
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('내 검증', ~{::section})}">
 <section>
-  <p class="note" th:if="${param.sent}">대기열에 넣었습니다. 작업 PC가 켜져 있을 때 차례로 검증합니다.</p>
+  <p class="note" th:if="${param.sent}">대기열에 넣었습니다. 끝나면 위쪽 메뉴에 새 결과로 보입니다.</p>
   <ul class="bad" th:if="${problems}" role="alert"><li th:each="p : ${problems}" th:text="${p}"></li></ul>
-  <form th:action="@{/strategies}" method="post" class="stack">
-    <label>전략 명세 (JSON) <textarea name="spec" rows="12" spellcheck="false" required th:text="${spec}"></textarea></label>
-    <button>검증 맡기기</button>
+  <form th:action="@{/drafts}" method="post" class="stack">
+    <label>검증할 전략을 평소 말로 적어 주세요
+      <textarea name="text" rows="4" maxlength="1000" required th:text="${text}"
+        placeholder="예: 52주 신고가를 종가로 넘긴 종목을 사서 한 달 들고 있다가 판다."></textarea></label>
+    <small>언제 사고 언제 파는지를 적으면 됩니다. 규칙으로 옮긴 것을 먼저 보여 드리고, 맞다고 하신 뒤에 검증합니다.</small>
+    <button>규칙으로 옮기기</button>
   </form>
+  <th:block th:unless="${#lists.isEmpty(writings)}">
+    <h2>아직 맡기지 않은 글</h2>
+    <ul class="cards">
+      <li th:each="w : ${writings}"><a th:href="@{/drafts/{id}(id=${w.id})}">
+        <span class="name" th:text="${w.text}"></span>
+        <span class="state" th:text="${w.status == 'ready' ? '확인해 주세요' : w.status == 'failed' ? '옮기지 못함' : '옮기는 중'}"></span>
+      </a></li>
+    </ul>
+  </th:block>
   <h2>맡긴 검증</h2>
-  <p th:if="${#lists.isEmpty(rows)}">아직 없습니다.</p>
-  <div class="scroll" th:unless="${#lists.isEmpty(rows)}">
-  <table>
-    <thead><tr><th>번호</th><th>전략</th><th>상태</th><th>맡긴 때</th></tr></thead>
-    <tbody>
-    <tr th:each="r : ${rows}">
-      <td th:text="${r.id}"></td>
-      <td><span th:text="${r.name}"></span> <small th:text="${r.version} + '판'"></small></td>
-      <td>
-        <span th:switch="${r.status}"><span th:case="'queued'">기다리는 중</span><span th:case="'running'">검증 중</span><span
-          th:case="'failed'">실패</span><span th:case="'done'"><b th:switch="${r.verdict}"><span
-          th:case="'pass'">통과</span><span th:case="'hold'">판단 보류</span><span th:case="'reject'">기각</span></b>
-          <small th:if="${r.draft}">초안</small></span></span>
-        <small th:if="${r.error}" th:text="${r.error}"></small>
-      </td>
-      <td th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
-    </tr>
-    </tbody>
-  </table>
-  </div>
+  <p th:if="${#lists.isEmpty(rows)}">아직 맡긴 검증이 없습니다.</p>
+  <ul class="cards" th:unless="${#lists.isEmpty(rows)}">
+    <li th:each="r : ${rows}">
+      <a th:href="@{/verifications/{id}(id=${r.id})}">
+        <span class="name"><span th:text="${r.name}"></span> <small th:if="${r.version > 1}" th:text="${r.version} + '판'"></small>
+          <span class="count" th:if="${!r.moving() and !r.seen}">새 결과</span></span>
+        <span class="state"><th:block th:replace="~{state :: state(${r})}"></th:block></span>
+        <small class="when"><th:block th:if="${r.moving()}"><th:block th:replace="~{state :: wait(${r})}"></th:block></th:block><span
+          th:if="${r.reason()}" th:text="${r.reason()}"></span><span
+          th:if="${r.verdict}" th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')} + '에 맡김'"></span></small>
+      </a>
+    </li>
+  </ul>
+  <th:block th:unless="${#lists.isEmpty(followed)}">
+    <h2>따라가는 전략</h2>
+    <ul class="cards">
+      <li th:each="f : ${followed}"><a th:href="@{/strategies/{id}(id=${f.id})}">
+        <span class="name" th:text="${f.name}"></span>
+        <span class="state"><span class="mark" th:classappend="${f.verdict}"
+          th:text="${f.verdict == 'pass' ? '통과' : f.verdict == 'hold' ? '판단 보류' : '기각'}"></span></span>
+        <small class="when" th:if="${f.gain}" th:text="${f.asOf} + '까지 ' + ${f.gain} + ', 같은 종목군 평균 ' + ${f.usual}"></small>
+      </a></li>
+    </ul>
+  </th:block>
+  <details th:open="${spec != null}">
+    <summary>전략 명세(JSON)로 바로 맡기기</summary>
+    <form th:action="@{/strategies}" method="post" class="stack">
+      <label>전략 명세 <textarea name="spec" rows="12" spellcheck="false" required th:text="${spec}"></textarea></label>
+      <button>검증 맡기기</button>
+    </form>
+  </details>
 </section>
 </html>

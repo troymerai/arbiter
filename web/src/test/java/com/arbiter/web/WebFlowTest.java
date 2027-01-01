@@ -11,8 +11,13 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.util.HtmlUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,7 +66,9 @@ class WebFlowTest {
     private MockHttpSession member(String role) throws Exception {
         String mail = mail();
         join(invites.create(role, null), mail, null);
-        return login(mail);
+        MockHttpSession who = login(mail);
+        mvc.perform(post("/agree").with(csrf()).session(who).param("ok", "true")).andExpect(redirectedUrl("/"));
+        return who;
     }
 
     private String example(String name) throws Exception {
@@ -74,7 +81,7 @@ class WebFlowTest {
 
     @Test
     void 로그인하지_않으면_로그인_화면으로_보낸다() throws Exception {
-        for (String path : new String[]{"/", "/ledger", "/invites"}) {
+        for (String path : new String[]{"/", "/ledger", "/invites", "/portfolio", "/strategies/1"}) {
             mvc.perform(get(path)).andExpect(redirectedUrl("/login"));
         }
         mvc.perform(get("/login")).andExpect(status().isOk()).andExpect(content().string(containsString("초대 코드로 가입하기")));
@@ -91,6 +98,9 @@ class WebFlowTest {
         as("arbiter_owner").sql("UPDATE invites SET expires_at = now() - interval '1 minute' WHERE code_hash = ?")
                 .param(Invites.hash(old)).update();
         join(old, mail(), "초대 코드가 맞지 않거나");
+        mvc.perform(post("/join").with(csrf()).param("code", invites.create("MEMBER", null)).param("email", mail())
+                        .param("displayName", "시험").param("password", "가".repeat(25)))
+                .andExpect(content().string(containsString("비밀번호가 너무 깁니다")));
     }
 
     @Test
@@ -99,6 +109,50 @@ class WebFlowTest {
         MockHttpSession team = member("TEAM");
         mvc.perform(post("/invites").with(csrf()).session(team)).andExpect(content().string(containsString("새 코드")));
         mvc.perform(post("/invites").session(team)).andExpect(status().isForbidden());  // CSRF 표가 없으면 거절
+    }
+
+    @Test
+    void 안내에_동의하기_전에는_다른_화면을_못_쓴다() throws Exception {
+        String mail = mail();
+        join(invites.create("MEMBER", null), mail, null);
+        MockHttpSession who = login(mail);
+        for (String path : new String[]{"/", "/portfolio", "/ledger"}) {
+            mvc.perform(get(path).session(who)).andExpect(redirectedUrl("/agree"));
+        }
+        mvc.perform(post("/strategies").with(csrf()).session(who).param("spec", example("momentum")))
+                .andExpect(redirectedUrl("/agree"));
+        mvc.perform(get("/agree").session(who)).andExpect(content().string(containsString("투자 자문이 아니며")));
+        mvc.perform(post("/agree").with(csrf()).session(who)).andExpect(redirectedUrl("/agree?need"));
+        mvc.perform(post("/agree").with(csrf()).session(who).param("ok", "true")).andExpect(redirectedUrl("/"));
+        mvc.perform(get("/").session(who)).andExpect(status().isOk());
+        assertThat(db.sql("SELECT agreed_at IS NOT NULL FROM members WHERE email = ?").param(mail).query(Boolean.class).single())
+                .isTrue();
+        mvc.perform(get("/").session(login(mail))).andExpect(status().isOk());  // 다음에 들어올 때는 묻지 않는다
+    }
+
+    @Test
+    void 비밀번호를_열_번_틀리면_잠시_막는다() throws Exception {
+        String mail = mail();
+        join(invites.create("MEMBER", null), mail, null);
+        for (int i = 0; i < LoginGuard.TRIES; i++) {
+            mvc.perform(post("/login").with(csrf()).param("email", mail).param("password", "wrong-password"))
+                    .andExpect(redirectedUrl("/login?error"));
+        }
+        mvc.perform(post("/login").with(csrf()).param("email", mail.toUpperCase()).param("password", "test-password-1"))
+                .andExpect(redirectedUrl("/login?error"));
+        member("MEMBER");  // 다른 사람은 들어올 수 있다
+    }
+
+    @Test
+    void 운영_기록은_팀원만_본다() throws Exception {
+        mvc.perform(get("/ops").session(member("MEMBER"))).andExpect(status().isForbidden());
+        as("arbiter_worker").sql("INSERT INTO beats (name, note) VALUES ('worker', '일감을 기다리는 중') "
+                + "ON CONFLICT (name) DO UPDATE SET at = now(), ok = true, note = excluded.note").update();
+        as("arbiter_owner").sql("INSERT INTO beats (name, at) VALUES ('backup', now() - interval '3 days') "
+                + "ON CONFLICT (name) DO UPDATE SET at = excluded.at, ok = true").update();
+        mvc.perform(get("/ops").session(member("TEAM"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("일감을 기다리는 중")))
+                .andExpect(content().string(containsString("소식 없음")));
     }
 
     @Test
@@ -132,6 +186,93 @@ class WebFlowTest {
                 .andExpect(content().string(not(containsString("판단 보류")))).andExpect(content().string(not(containsString("초안"))));
     }
 
+    /** 작업 서버가 하는 일을 흉내 낸다: 글을 옮긴 제안을 적어 넣는다. */
+    private void proposed(String path, String proposal) {
+        as("arbiter_worker").sql("UPDATE drafts SET status = 'ready', proposal = ?::jsonb WHERE id = ?")
+                .params(proposal, Long.valueOf(path.substring(path.lastIndexOf('/') + 1))).update();
+    }
+
+    private String proposal() throws Exception {
+        return new ClassPathResource("examples/proposal.fake.json").getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private String write(MockHttpSession who, String text) throws Exception {
+        return mvc.perform(post("/drafts").with(csrf()).session(who).param("text", text)).andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+    }
+
+    @Test
+    void 말로_적은_전략을_확인하고_맡긴다() throws Exception {
+        MockHttpSession one = member("MEMBER");
+        String draft = write(one, "신고가에 사서 <b>한 달</b> 뒤에 판다");
+        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("규칙으로 옮기는 중")))
+                .andExpect(content().string(containsString("&lt;b&gt;한 달"))).andExpect(content().string(containsString("refresh.js")));
+        mvc.perform(get("/").session(one)).andExpect(content().string(containsString("옮기는 중")));
+        mvc.perform(post(draft + "/submit").with(csrf()).session(one).param("name", "이름").param("tuned", "false"))
+                .andExpect(status().isConflict());  // 아직 옮기지 않았다
+        proposed(draft, proposal());
+        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("이 규칙이 맞나요?")))
+                .andExpect(content().string(containsString("신고가 돌파"))).andExpect(content().string(containsString("며칠 동안의 신고가인가?")));
+
+        mvc.perform(post(draft + "/submit").with(csrf()).session(one).param("name", "내 전략")).andExpect(redirectedUrl(draft));
+        String made = mvc.perform(post(draft + "/submit").with(csrf()).session(one).param("name", "내 전략").param("tuned", "true"))
+                .andReturn().getResponse().getRedirectedUrl();
+        assertThat(made).startsWith("/verifications/");
+        mvc.perform(post(draft + "/submit").with(csrf()).session(one).param("name", "또").param("tuned", "false"))
+                .andExpect(redirectedUrl(made));  // 단추를 두 번 눌러도 검증은 하나다
+        String spec = db.sql("SELECT s.spec::text FROM strategies s JOIN verify_queue q ON q.strategy_id = s.id WHERE q.id = ?")
+                .param(Long.valueOf(made.substring(15))).query(String.class).single();
+        JsonNode node = JsonMapper.shared().readTree(spec);
+        assertThat(node.path("name").asString()).isEqualTo("내 전략");
+        assertThat(node.path("tuned_on_past_results").asBoolean()).isTrue();
+
+        String again = write(one, "말만 바꾼 같은 규칙");
+        proposed(again, proposal());
+        mvc.perform(get(again).session(one)).andExpect(content().string(containsString("이미 맡긴 규칙입니다")))
+                .andExpect(content().string(containsString(made)));
+    }
+
+    @Test
+    void 답을_넣으면_처음_글과_함께_다시_옮긴다() throws Exception {
+        MockHttpSession one = member("MEMBER");
+        String draft = write(one, "신고가에 산다");
+        proposed(draft, proposal());
+        String next = mvc.perform(post(draft + "/answers").with(csrf()).session(one).param("a0", "100일"))
+                .andReturn().getResponse().getRedirectedUrl();
+        assertThat(next).startsWith("/drafts/").isNotEqualTo(draft);
+        String answers = db.sql("SELECT answers::text FROM drafts WHERE id = ?").param(Long.valueOf(next.substring(8)))
+                .query(String.class).single();
+        assertThat(answers).contains("며칠 동안의 신고가인가?").contains("100일");
+    }
+
+    @Test
+    void 남의_글은_볼_수도_맡길_수도_없다() throws Exception {
+        String draft = write(member("MEMBER"), "신고가에 산다");
+        proposed(draft, proposal());
+        MockHttpSession other = member("TEAM");
+        mvc.perform(get(draft).session(other)).andExpect(status().isNotFound());
+        for (String to : new String[]{"/answers", "/submit"}) {
+            mvc.perform(post(draft + to).with(csrf()).session(other).param("name", "x").param("tuned", "false"))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void 못_옮기는_전략은_이유를_보이고_맡길_수_없다() throws Exception {
+        MockHttpSession one = member("MEMBER");
+        String draft = write(one, "뉴스가 좋으면 산다");
+        proposed(draft, """
+                {"name":"뉴스","spec":null,"rule_hash":null,"rule":[],"interpretations":[],"questions":[],
+                 "unsupported":["뉴스는 읽을 수 없다."],"family_text":"","trials":0}""");
+        mvc.perform(get(draft).session(one)).andExpect(content().string(containsString("뉴스는 읽을 수 없다.")))
+                .andExpect(content().string(not(containsString("검증 맡기기"))));
+        mvc.perform(post(draft + "/submit").with(csrf()).session(one).param("name", "x").param("tuned", "false"))
+                .andExpect(status().isConflict());
+        for (String bad : new String[]{"  ", "가".repeat(1001)}) {
+            assertThat(write(one, bad)).isEqualTo("/");
+        }
+    }
+
     @Test
     void 형식에_안_맞는_명세는_들어가지_않고_글자는_그대로_보여_준다() throws Exception {
         long before = db.sql("SELECT count(*) FROM strategies").query(Long.class).single();
@@ -156,6 +297,163 @@ class WebFlowTest {
         assertThatThrownBy(() -> db.sql("""
                 INSERT INTO verdict_ledger (rule_hash, family, verdict, draft, report, result)
                 VALUES ('x', 'x', 'pass', false, '{}', '{}')""").update()).isInstanceOf(RuntimeException.class);
-        mvc.perform(get("/ledger").session(member("MEMBER"))).andExpect(content().string(containsString("기록장 시험")));
+        mvc.perform(get("/ledger").session(member("MEMBER"))).andExpect(content().string(containsString("끝난 검증")))
+                .andExpect(content().string(not(containsString("기록장 시험"))))  // 남에게는 횟수만 보인다
+                .andExpect(content().string(not(containsString("momentum"))));
+    }
+
+    /** 끝난 검증을 하나 만들고 번호를 돌려준다. 화면 글자는 worker의 시험이 만든 예시다. */
+    private long finished(MockHttpSession owner, String page) throws Exception {
+        mvc.perform(post("/strategies").with(csrf()).session(owner).param("spec", example("momentum")));
+        JdbcClient worker = as("arbiter_worker");
+        long job = worker.sql("SELECT max(id) FROM verify_queue").query(Long.class).single();
+        worker.sql("UPDATE verify_queue SET status = 'done' WHERE id = ?").param(job).update();
+        worker.sql("""
+                INSERT INTO verdict_ledger (queue_id, strategy_id, rule_hash, family, verdict, draft, report, result, page)
+                SELECT id, strategy_id, 'x', 'momentum', 'hold', true, '{}', '{}', ?::jsonb FROM verify_queue WHERE id = ?""")
+                .params(page, job).update();
+        return job;
+    }
+
+    private String page() throws Exception {
+        return new ClassPathResource("examples/report-page.fake.json").getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void 보고서는_작업_서버가_만든_글자를_그대로_보여_준다() throws Exception {
+        MockHttpSession one = member("MEMBER");
+        String body = mvc.perform(get("/verifications/" + finished(one, page())).session(one)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode page = JsonMapper.shared().readTree(page());
+        List<String> words = new ArrayList<>(List.of(page.path("headline").asString(), page.path("sources").asString()));
+        for (String table : List.of("metrics", "years")) {
+            page.path(table).forEach(row -> row.forEach(v -> words.add(v.asString())));
+        }
+        for (String rows : List.of("gates", "rebuttals", "checks")) {
+            page.path(rows).forEach(row -> words.addAll(List.of(row.path("mark").asString(), row.path("title").asString(),
+                    row.path("text").asString())));
+        }
+        for (String list : List.of("reasons", "flip_conditions", "rule", "cautions")) {
+            page.path(list).forEach(v -> words.add(v.asString()));
+        }
+        String shown = HtmlUtils.htmlUnescape(body);
+        assertThat(words).hasSizeGreaterThan(50).allSatisfy(w -> assertThat(shown).contains(w));
+        assertThat(body).contains("data-equity=").doesNotContain("style=");  // 보안 정책이 인라인 스타일을 막는다
+    }
+
+    @Test
+    void 남의_검증은_주소를_직접_넣어도_없는_것과_같다() throws Exception {
+        long job = finished(member("MEMBER"), page());
+        for (String role : new String[]{"MEMBER", "TEAM"}) {
+            mvc.perform(get("/verifications/" + job).session(member(role))).andExpect(status().isNotFound());
+        }
+        mvc.perform(get("/verifications/999999999").session(member("MEMBER"))).andExpect(status().isNotFound());
+        mvc.perform(get("/verifications/" + job)).andExpect(redirectedUrl("/login"));
+        assertThat(db.sql("SELECT count(*) FROM report_seen WHERE queue_id = ?").param(job).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void 끝난_검증은_열어_볼_때까지_새_결과로_알린다() throws Exception {
+        MockHttpSession one = member("MEMBER");
+        long job = finished(one, page());
+        mvc.perform(get("/").session(one)).andExpect(content().string(containsString("새 결과 1")));
+        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(not(containsString("새 결과"))));
+        mvc.perform(get("/").session(one)).andExpect(content().string(not(containsString("새 결과 1"))));
+    }
+
+    @Test
+    void 도는_검증에는_하는_일과_남은_시간이_보인다() throws Exception {
+        MockHttpSession one = member("MEMBER");
+        mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", example("momentum")));
+        JdbcClient worker = as("arbiter_worker");
+        long job = worker.sql("SELECT max(id) FROM verify_queue").query(Long.class).single();
+        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("분쯤 걸립니다")));
+        worker.sql("UPDATE verify_queue SET status = 'running', stage = '보고서를 쓰는 중', started_at = now() WHERE id = ?")
+                .param(job).update();
+        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("보고서를 쓰는 중")))
+                .andExpect(content().string(containsString("분쯤 남았습니다")));
+        worker.sql("UPDATE verify_queue SET status = 'failed', error = 'OSError: D:/secret' WHERE id = ?").param(job).update();
+        mvc.perform(get("/verifications/" + job).session(one)).andExpect(content().string(containsString("작업 PC에서 문제가 생겨")))
+                .andExpect(content().string(not(containsString("secret"))));
+    }
+
+    private JsonNode fake(String name) throws Exception {
+        return JsonMapper.builder().build().readTree(
+                new ClassPathResource("examples/" + name + ".fake.json").getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    /** ARBITER가 낸 전략을 작업 서버처럼 더하고, 판결과 추적 자료를 적는다. */
+    private long tracked() throws Exception {
+        JdbcClient worker = as("arbiter_worker");
+        String hash = UUID.randomUUID().toString().substring(0, 16);
+        long id = worker.sql("SELECT add_system_strategy('시험 전략', 'momentum', ?::jsonb, ?)").params(example("momentum"), hash)
+                .query(Long.class).single();
+        assertThat(worker.sql("SELECT add_system_strategy('시험 전략', 'momentum', ?::jsonb, ?)").params(example("momentum"), hash)
+                .query(Long.class).single()).isEqualTo(id);  // 같은 규칙은 한 번만 더한다
+        worker.sql("""
+                INSERT INTO verdict_ledger (strategy_id, rule_hash, family, verdict, draft, report, result, page)
+                VALUES (?, ?, 'momentum', 'reject', true, '{}', '{}', ?::jsonb)""").params(id, hash, fake("report-page").toString()).update();
+        worker.sql("INSERT INTO track_pages (strategy_id, kind, as_of, page) VALUES (?, 'replay', '2025-12-30', ?::jsonb)")
+                .params(id, fake("track-page").toString()).update();
+        return id;
+    }
+
+    @Test
+    void 포트폴리오_화면은_작업_서버의_글자를_그대로_보여_준다() throws Exception {
+        JsonNode page = fake("portfolio-page");
+        as("arbiter_worker").sql("""
+                INSERT INTO portfolio_pages (kind, as_of, page) VALUES ('live', '2999-12-31', ?::jsonb)
+                ON CONFLICT (kind, as_of) DO UPDATE SET page = excluded.page""").param(page.toString()).update();
+        String html = HtmlUtils.htmlUnescape(mvc.perform(get("/portfolio").session(member("MEMBER"))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        for (String key : List.of("metrics", "years", "months", "parts", "correlations")) {
+            for (JsonNode row : page.path(key)) {
+                for (JsonNode cell : row) {
+                    assertThat(html).contains(cell.asString());
+                }
+            }
+        }
+        assertThat(html).contains(page.path("note").asString(), page.path("holdings").get(0).path("mark").asString(),
+                page.path("tracked").get(0).path("text").asString(), "data-names=");
+    }
+
+    @Test
+    void ARBITER의_전략은_누구나_따라가고_회원의_전략은_남에게_안_보인다() throws Exception {
+        long id = tracked();
+        MockHttpSession one = member("MEMBER");
+        mvc.perform(get("/strategies/" + id).session(one)).andExpect(content().string(containsString("따라가기")))
+                .andExpect(content().string(containsString(fake("track-page").path("holdings").get(0).path("name").asString())));
+        mvc.perform(get("/strategies/" + id + "/report").session(one)).andExpect(status().isOk());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/strategies/" + id + "/follow").with(csrf()).session(one).param("on", "true"))
+                    .andExpect(redirectedUrl("/strategies/" + id));
+        }
+        mvc.perform(get("/").session(one)).andExpect(content().string(containsString("따라가는 전략")));
+        mvc.perform(post("/strategies/" + id + "/follow").with(csrf()).session(one).param("on", "false"));
+        mvc.perform(get("/").session(one)).andExpect(content().string(not(containsString("따라가는 전략"))));
+        mvc.perform(post("/strategies/" + id + "/joins").with(csrf()).session(one).param("on", "true")).andExpect(status().isNotFound());
+
+        mvc.perform(post("/strategies").with(csrf()).session(one).param("spec", example("lowvol")));
+        long mine = db.sql("SELECT max(id) FROM strategies").query(Long.class).single();
+        mvc.perform(get("/strategies/" + mine).session(one)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("아직 추적한 자료가 없습니다")));
+        MockHttpSession other = member("MEMBER");
+        for (String path : List.of("/strategies/" + mine, "/strategies/" + mine + "/report", "/strategies/999999999")) {
+            mvc.perform(get(path).session(other)).andExpect(status().isNotFound());
+        }
+        mvc.perform(get("/strategies/" + mine + "/report").session(one)).andExpect(status().isNotFound());
+        mvc.perform(post("/strategies/" + mine + "/follow").with(csrf()).session(other).param("on", "true")).andExpect(status().isNotFound());
+        mvc.perform(post("/strategies/" + mine + "/joins").with(csrf()).session(other).param("on", "true")).andExpect(status().isNotFound());
+        assertThat(db.sql("SELECT joins FROM strategies WHERE id = ?").param(mine).query(Boolean.class).single()).isFalse();
+        mvc.perform(post("/strategies/" + mine + "/joins").with(csrf()).session(one).param("on", "true"));
+        assertThat(db.sql("SELECT joins FROM strategies WHERE id = ?").param(mine).query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
+    void ARBITER_계정으로는_로그인할_수_없다() throws Exception {
+        for (String word : List.of("!", "test-password-1")) {
+            mvc.perform(post("/login").with(csrf()).param("email", "system@arbiter.invalid").param("password", word))
+                    .andExpect(redirectedUrl("/login?error"));
+        }
     }
 }

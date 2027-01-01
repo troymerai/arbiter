@@ -1,0 +1,15 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<table class="numbers" th:fragment="table(first, head, rows)">
+  <thead><tr><th th:text="${first}"></th><th th:each="h : ${head}" th:text="${h}"></th></tr></thead>
+  <tbody><tr th:each="x : ${rows}"><td th:each="v : ${x}" th:text="${v}"></td></tr></tbody>
+</table>
+<th:block th:fragment="charts">
+  <h2>누적 수익 (비용을 뺀 값)</h2>
+  <figure class="chart" th:attr="data-equity=${equity},data-names=${names}"></figure>
+  <h2>낙폭</h2>
+  <p class="facts">그때까지 가장 높았던 값에서 얼마나 내려와 있었는지입니다.</p>
+  <figure class="chart low" th:attr="data-equity=${drawdown},data-names=${names}" data-title="낙폭"></figure>
+  <script th:src="@{/report.js}"></script>
+</th:block>
+</html>

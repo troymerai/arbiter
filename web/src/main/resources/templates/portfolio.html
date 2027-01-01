@@ -1,0 +1,57 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('모의 포트폴리오', ~{::section})}">
+<section class="report">
+  <p class="lead">검증을 통과한 전략만 모아 규칙대로 굴려 봅니다. 실제 돈으로 사고팔지 않습니다.</p>
+  <p th:if="${page == null}" class="note">아직 계산한 자료가 없습니다.</p>
+  <th:block th:if="${page != null}">
+    <p class="note" th:unless="${#strings.isEmpty(page.note)}" th:text="${page.note}"></p>
+    <p class="facts" th:text="${page.started} + '부터 ' + ${page.as_of} + '까지. 다음 재심사는 ' + ${page.next_review} + ' 이후 첫 거래일.'"></p>
+
+    <h2>지금 담은 것</h2>
+    <ul th:replace="~{rows :: rows(${page.holdings})}"></ul>
+    <th:block th:unless="${#lists.isEmpty(page.changes)}">
+      <h3>바뀐 기록</h3>
+      <ul><li th:each="x : ${page.changes}" th:text="${x}"></li></ul>
+    </th:block>
+
+    <th:block th:replace="~{parts :: charts}"></th:block>
+
+    <h2>핵심 지표</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="핵심 지표">
+      <table th:replace="~{parts :: table('지표', ${page.columns}, ${page.metrics})}"></table></div>
+
+    <h2>기간별 수익률</h2>
+    <table th:replace="~{parts :: table('연도', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.years})}"></table>
+    <details><summary>달마다 보기</summary>
+      <table th:replace="~{parts :: table('달', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.months})}"></table></details>
+
+    <h2>전략마다 더한 수익과 위험</h2>
+    <p class="facts">더해 준 수익은 날마다의 수익률을 더한 값이라 위의 수익률과 조금 다릅니다. 위험 몫은 포트폴리오의 출렁임 가운데 그 전략에서 온 비율입니다.</p>
+    <div class="scroll"><table th:replace="~{parts :: table('이름', ${ {'비중', '더해 준 수익', '위험 몫'} }, ${page.parts})}"></table></div>
+
+    <h2>서로 얼마나 같이 움직이나</h2>
+    <p class="facts">1에 가까울수록 같은 날 같은 쪽으로 움직였다는 뜻입니다.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="상관">
+      <table class="numbers"><thead><tr><th th:each="v : ${page.correlations[0]}" th:text="${v}"></th></tr></thead>
+        <tbody><tr th:each="x, at : ${page.correlations}" th:if="${at.index > 0}"><td th:each="v : ${x}" th:text="${v}"></td></tr></tbody>
+      </table></div>
+
+    <th:block th:unless="${#lists.isEmpty(page.tracked)}">
+      <h2>계속 지켜보는 전략</h2>
+      <p>ARBITER가 낸 전략은 통과하지 못했어도 같은 방식으로 굴려 봅니다. 검증이 쓸모 있었는지는 판결 뒤의 성과 차이로만 알 수 있습니다.</p>
+      <ul class="cards">
+        <li th:each="t : ${page.tracked}"><a th:href="@{/strategies/{id}(id=${t.strategy_id})}">
+          <span class="name" th:text="${t.name}"></span>
+          <span class="state"><span class="mark" th:classappend="${t.verdict}" th:text="${t.verdict_text}"></span></span>
+          <small class="when" th:text="${t.text}"></small></a></li>
+      </ul>
+    </th:block>
+
+    <h2>굴리는 규칙</h2>
+    <ul><li th:each="x : ${page.rules}" th:text="${x}"></li></ul>
+    <h2>알아 둘 점</h2>
+    <ul><li th:each="x : ${page.cautions}" th:text="${x}"></li></ul>
+    <p class="facts" th:text="${page.sources}"></p>
+  </th:block>
+</section>
+</html>

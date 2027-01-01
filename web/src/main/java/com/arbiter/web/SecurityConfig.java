@@ -21,7 +21,7 @@ class SecurityConfig {
         return http
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/login", "/join", "/app.css", "/error").permitAll()
-                        .requestMatchers("/invites/**").hasRole("TEAM")
+                        .requestMatchers("/invites/**", "/ops").hasRole("TEAM")
                         .anyRequest().authenticated())
                 .formLogin(f -> f.loginPage("/login").usernameParameter("email").defaultSuccessUrl("/", true))
                 .logout(l -> l.logoutSuccessUrl("/login"))
@@ -36,11 +36,11 @@ class SecurityConfig {
     }
 
     @Bean
-    UserDetailsService users(JdbcClient db) {
+    UserDetailsService users(JdbcClient db, LoginGuard guard) {
         return email -> db.sql("SELECT email, password_hash, role FROM members WHERE email = ?")
                 .param(email.strip().toLowerCase(Locale.ROOT))
                 .query((rs, n) -> User.withUsername(rs.getString("email")).password(rs.getString("password_hash"))
-                        .roles(rs.getString("role")).build())
+                        .roles(rs.getString("role")).accountLocked(guard.locked(email)).build())
                 .optional().orElseThrow(() -> new UsernameNotFoundException("없는 회원"));
     }
 }
