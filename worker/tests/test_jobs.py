@@ -204,3 +204,15 @@ def test_words_become_a_proposal_and_failures_stop(web, owner):
     lost = write()
     assert [draft_once(queue, broken) for _ in range(4)] == ["queued", "queued", "failed", None]
     assert web.execute("SELECT status, proposal FROM drafts WHERE id = %s", (lost,)).fetchone() == ("failed", None)
+
+
+def test_the_number_of_holdings_is_told_as_it_is():
+    from arbiter.jobs.interpret import slots_told
+
+    told = "한 번에 담는 종목 수는 말에 없어 20종목까지로 두었다."
+    fine = ["한 달은 20거래일로 두었다.", "최대 종목 수는 10종목으로 두었다."]
+    assert slots_told(fine, 10) == fine
+    for line, kept in (("최대 종목 수는 말에 없어 제한하지 않았다.", []),
+                       ("익절과 최대 종목 수는 말이 없어 비워 두었다.", ["익절은 말이 없어 비워 두었다."]),
+                       ("손절·익절·최대 종목 수는 말에 없어 쓰지 않았다.", ["손절·익절은 말에 없어 쓰지 않았다."])):
+        assert slots_told([fine[0], line], 20) == [fine[0], *kept, told] and slots_told([line], None) == [line]

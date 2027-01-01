@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from arbiter.agents.graph import prompt
 from arbiter.agents.polish import polish
@@ -34,9 +35,22 @@ def interpret(llm: LLM, text: str, answers: list[dict], trace: Trace) -> Interpr
                attempts=cfg["limits"]["json_attempts"])
 
 
+SLOTS = re.compile(r"(?:[·,]|과|와)\s*최대 종목 수|최대 종목 수(?:[·,]|와)\s*")
+
+
+def slots_told(lines: list[str], most: int | None) -> list[str]:
+    """담는 종목 수는 비워 두어도 기본값이 들어간다. 에이전트는 이것을 몰라 정하지 않았다고 적으므로 실제 값으로 바꾼다."""
+    vague = [x for x in lines if "종목 수" in x and not re.search(r"\d", x)]
+    if most is None or not vague:
+        return lines
+    rest = [re.sub(r"(손절|익절)는", r"\1은", SLOTS.sub("", x)) if x in vague else x for x in lines]
+    return [x for x in rest if x not in vague] + [f"한 번에 담는 종목 수는 말에 없어 {most}종목까지로 두었다."]
+
+
 def propose(made: Interpretation, text: str, answers: list[dict], ledger: TrialLedger | None) -> Proposal:
     said = lambda items: [polish(outside(x)) for x in items]  # noqa: E731
-    base = dict(name=outside(made.name), interpretations=said(made.interpretations), unsupported=said(made.unsupported),
+    told = slots_told(said(made.interpretations), getattr(made.rule, "max_positions", None))
+    base = dict(name=outside(made.name), interpretations=told, unsupported=said(made.unsupported),
                 questions=[] if answers else said(made.questions))  # 되묻는 것은 한 번뿐이다
     if made.rule is None:
         reason = base["unsupported"] or ["이 글에서 사고파는 규칙을 찾지 못했다."]
