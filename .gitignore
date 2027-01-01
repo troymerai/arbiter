@@ -32,3 +32,6 @@ web/.mvn/wrapper/maven-wrapper.jar
 .claude/
 Thumbs.db
 .DS_Store
+
+# 서버 백업
+ops/server/backups/

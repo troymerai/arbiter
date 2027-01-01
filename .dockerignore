@@ -1,0 +1,7 @@
+# 이미지를 만들 때 필요한 것만 보낸다. 비밀 값과 시세가 이미지에 들어가지 않게 한다
+*
+!contracts
+!web/.mvn
+!web/mvnw
+!web/pom.xml
+!web/src

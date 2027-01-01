@@ -1,0 +1,39 @@
+# 올릴 때마다 Linux에서 시험을 돌린다. 시세와 모델이 없어도 되는 시험만 돈다.
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_PASSWORD: only-for-this-test   # 시험이 끝나면 사라지는 DB의 비밀번호
+      ARBITER_DATA: /tmp/arbiter-data
+    services:
+      db:
+        image: postgres:18
+        env: {POSTGRES_PASSWORD: only-for-this-test}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: DB 역할 만들기
+        run: PGHOST=127.0.0.1 PGPASSWORD=$POSTGRES_PASSWORD bash ops/server/init-db.sh
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: "25", cache: maven}
+      - name: 웹 시험 (표도 여기서 만든다)
+        run: cd web && sh mvnw -q -B test
+      - uses: astral-sh/setup-uv@v10
+        with: {working-directory: worker}
+      - name: 작업 서버 시험
+        working-directory: worker
+        run: |
+          uv sync --locked
+          uv run ruff check src tests
+          uv run pytest -n 4

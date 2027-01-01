@@ -1,0 +1,16 @@
+# 웹 이미지. 저장소 맨 위에서 만든다: docker build -f ops/server/Dockerfile.web -t arbiter-web .
+FROM eclipse-temurin:25-jdk AS build
+WORKDIR /src
+COPY web/.mvn web/.mvn
+COPY web/mvnw web/pom.xml web/
+RUN cd web && sh mvnw -q -B dependency:go-offline
+COPY contracts contracts
+COPY web/src web/src
+RUN cd web && sh mvnw -q -B -DskipTests package
+
+FROM eclipse-temurin:25-jre
+RUN useradd --system --no-create-home arbiter
+COPY --from=build /src/web/target/arbiter-web-*.jar /app.jar
+USER arbiter
+EXPOSE 8710
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-jar", "/app.jar"]

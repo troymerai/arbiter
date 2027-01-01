@@ -1,0 +1,41 @@
+# 서버에서 도는 것: DB, 웹, 매일 백업. 모델과 시세는 집 PC에 남고, 집 PC가 서버의 대기열에서 일감을 가져간다.
+# 켜기: docker compose -f ops/server/compose.yaml --env-file ops/server/.env up -d --build
+# 밖에서 바로 열리는 문은 없다. 둘 다 서버 안(127.0.0.1)에만 열고, 공개는 터널로 한다(docs/deploy.md).
+name: arbiter
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ops/server/.env를 먼저 만드세요}
+      TZ: Asia/Seoul
+    volumes:
+      - db:/var/lib/postgresql
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "arbiter_owner", "-d", "arbiter"]
+      interval: 5s
+      retries: 20
+  web:
+    build: {context: ../.., dockerfile: ops/server/Dockerfile.web}
+    image: arbiter-web
+    restart: unless-stopped
+    depends_on: {db: {condition: service_healthy}}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      ARBITER_PG_HOST: db
+      SERVER_ADDRESS: 0.0.0.0                          # 상자 안쪽 주소. 바깥으로는 아래 ports만 열린다
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework       # 터널이 붙여 주는 https 표시를 믿는다
+      TZ: Asia/Seoul
+    ports: ["127.0.0.1:${WEB_PORT:-8710}:8710"]
+  backup:
+    image: postgres:18
+    restart: unless-stopped
+    depends_on: {db: {condition: service_healthy}}
+    environment: {PGPASSWORD: "${POSTGRES_PASSWORD}", PGHOST: db, TZ: Asia/Seoul}
+    volumes: ["./backups:/backups", "./backup.sh:/backup.sh:ro"]
+    entrypoint: ["bash", "/backup.sh"]
+volumes:
+  db:
