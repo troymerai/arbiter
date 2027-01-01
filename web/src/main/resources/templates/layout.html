@@ -5,46 +5,48 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="referrer" content="same-origin">
+  <meta name="color-scheme" content="light dark">
   <title th:text="${title} + ' · ARBITER'">ARBITER</title>
   <link rel="stylesheet" th:href="@{/app.css}">
+  <script sec:authorize="isAuthenticated()" defer th:src="@{/app.js}"></script>
 </head>
 <body>
-<header><div class="w">
-  <a class="logo" th:href="@{/market}">ARBITER <small>클로즈드 베타</small></a>
+<header><div><a class="logo" th:href="@{/market}">ARBITER</a>
   <nav aria-label="주 메뉴" sec:authorize="isAuthenticated()">
     <a th:href="@{/market}" th:attr="aria-current=${tab == 'market' ? 'page' : null}"><svg th:replace="~{icons :: nav('M3 12h4l3-7 4 14 3-7h4')}"></svg>시장</a>
     <a th:href="@{/portfolio}" th:attr="aria-current=${tab == 'portfolio' ? 'page' : null}"><svg th:replace="~{icons :: nav('M4 19V11M10 19V5M16 19v-6M21 19H3')}"></svg>포트폴리오</a>
     <a th:href="@{/strategies}" th:attr="aria-current=${tab == 'strategies' ? 'page' : null}"><svg th:replace="~{icons :: nav('M4 6h16M4 12h16M4 18h10')}"></svg>전략</a>
-    <a th:href="@{/}" th:attr="aria-current=${tab == 'mine' ? 'page' : null}"><svg th:replace="~{icons :: nav('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 20c1-4 4-5 8-5s7 1 8 5')}"></svg>내 전략</a>
-    <a class="phone" th:href="@{/new}" th:attr="aria-current=${tab == 'new' ? 'page' : null}"><svg th:replace="~{icons :: nav('M12 5v14M5 12h14')}"></svg>제출</a>
+    <a th:href="@{/}" th:attr="aria-current=${tab == 'mine' or tab == 'new' ? 'page' : null}"><svg th:replace="~{icons :: nav('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v8M8 12h8')}"></svg>내 전략 검증</a>
   </nav>
+  <span class="as" th:if="${asOf}" th:text="${asOf}"></span>
   <div class="icons" sec:authorize="isAuthenticated()">
     <details>
       <summary th:aria-label="${unseen != null and unseen > 0 ? '알림, 새 결과 ' + unseen + '건' : '알림'}"><svg th:replace="~{icons :: nav('M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20.5h4')}"></svg><i
         th:if="${unseen != null and unseen > 0}"></i></summary>
       <div class="pop">
-        <p th:if="${#lists.isEmpty(news)}">새로운 알림이 없습니다.</p>
-        <a th:each="x : ${news}" th:href="@{/verifications/{id}(id=${x.id})}"><span class="tag" th:classappend="${x.verdict ?: 'bad'}"
-          th:text="${x.verdict == null ? '오류' : @words.verdict(x.verdict)}"></span><span><b th:text="${x.name}"></b><small
+        <p th:if="${#lists.isEmpty(news)}">아직 새 소식이 없어요.</p>
+        <a th:each="x : ${news}" th:href="@{/verifications/{id}(id=${x.id})}"><span class="tag" th:classappend="${x.verdict ?: 'reject'}"
+          th:text="${x.verdict == null ? '멈춤' : @words.verdict(x.verdict)}"></span><span><b th:text="${x.name}"></b><small
           th:text="${#temporals.format(x.day, 'M월 d일')}"></small></span></a>
       </div>
     </details>
     <details>
-      <summary aria-label="더보기"><svg th:replace="~{icons :: nav('M4.5 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M11.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M17.9 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0')}"></svg></summary>
+      <summary aria-label="더 보기"><svg th:replace="~{icons :: nav('M4.5 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M11.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M17.9 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0')}"></svg></summary>
       <div class="pop slim">
         <a th:href="@{/ledger}">검증 기록</a>
         <a th:href="@{/telegram}">텔레그램 알림</a>
-        <a sec:authorize="hasRole('TEAM')" th:href="@{/invites}">초대 코드 발급</a>
-        <a sec:authorize="hasRole('TEAM')" th:href="@{/ops}">운영 현황</a>
+        <a sec:authorize="hasRole('TEAM')" th:href="@{/invites}">초대하기</a>
+        <a sec:authorize="hasRole('TEAM')" th:href="@{/ops}">운영 상태</a>
         <form th:action="@{/logout}" method="post"><button>로그아웃</button></form>
       </div>
     </details>
-  </div>
-  <a class="cta" th:href="@{/new}" sec:authorize="isAuthenticated()">전략 제출</a>
-</div></header>
+  </div></div></header>
 <main th:replace="${content}"></main>
-<footer><div class="w"><span>과거 성과는 앞으로의 수익을 보장하지 않습니다. 매매를 권하지 않습니다.</span><span>데이터 금융위원회, 한국은행, DART, 한국투자증권</span></div></footer>
-<script sec:authorize="isAuthenticated()" th:src="@{/app.js}"></script>
+<footer><span>과거 성과는 앞으로의 수익을 보장하지 않아요. 매매를 권하지 않아요.</span><span>데이터 금융위원회, 한국은행, DART, 한국투자증권</span></footer>
+<th:block sec:authorize="isAuthenticated()">
+<dialog id="dlg" aria-labelledby="dt"><button type="button" class="x" aria-label="닫기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path
+  d="M5 5l14 14M19 5L5 19"/></svg></button><div class="in" id="dbody"></div></dialog>
+</th:block>
 <script th:if="${moving}" th:src="@{/refresh.js}" th:data-seconds="${refresh ?: 15}"></script>
 </body>
 </html>

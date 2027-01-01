@@ -1,37 +1,26 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('모의 포트폴리오 분석', 'portfolio', ~{::main})}">
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('모의 포트폴리오 자세히 보기', 'portfolio', ~{::main})}">
 <main>
-<div class="band"><div class="w">
-  <h1 class="h20">모의 포트폴리오</h1>
-  <div class="tabs"><a th:href="@{/portfolio}">현황</a><a th:href="@{/portfolio/analysis}" aria-current="page">분석</a></div>
-  <p class="sub" th:if="${page == null}">표시할 데이터가 없습니다.</p>
-  <th:block th:if="${page != null}">
-    <p class="sub"><span class="tmp" th:if="${page.kind == 'replay'}">시뮬레이션</span> <span th:text="${page.started} + ' ~ ' + ${page.as_of}"></span></p>
-    <div class="plot"><dl th:replace="~{parts :: figs(${page.metrics}, ${page.columns[1]}, null)}"></dl>
-      <div th:replace="~{parts :: charts}"></div></div>
-  </th:block>
-</div></div>
-<div class="w" th:if="${page != null}">
-  <div class="two">
-    <div class="stack"><section th:replace="~{parts :: months}"></section>
-      <section><div class="head"><h2>수익·위험 기여도</h2><div class="key in"><span>수익 기여</span><span>위험 기여</span></div></div>
-        <ul class="rows share"><li th:each="p : ${page.parts}"><b th:text="${p[0]}"></b><span class="track" th:attr="data-value=${p[2]}"><i></i></span><span class="num" th:text="${p[2]}"></span><span
-          class="track two-th" th:attr="data-value=${p[3]}"><i></i></span><span class="num" th:text="${p[3]}"></span></li></ul>
-        <p class="soon">수익 기여는 일별 수익률의 합으로, 누적 수익률과 차이가 있습니다. 위험 기여는 포트폴리오 변동성에서 각 전략이 차지하는 비율입니다.</p></section></div>
-    <div class="stack"><section th:replace="~{parts :: metrics}"></section>
-      <section><h2>전략 간 상관관계</h2><div class="scroll"><table class="cr">
-        <thead><tr><th th:each="v, i : ${page.correlations[0]}" th:text="${v}"></th></tr></thead>
-        <tbody><tr th:each="x, at : ${page.correlations}" th:if="${at.index > 0}"><th scope="row" th:text="${x[0]}"></th><td th:each="v, i : ${x}" th:if="${i.index > 0}"
-          th:text="${i.index <= at.index ? v : ''}"></td></tr></tbody></table></div>
-        <p class="soon">1에 가까울수록 같은 방향으로 움직입니다.</p></section></div>
-  </div>
-  <div class="sides far"><th:block th:if="${#lists.size(page.months) >= 6}"><section th:replace="~{parts :: heat('years')}"></section></th:block>
-  <section><h2>성과 비교</h2><div class="scroll" tabindex="0" role="region" aria-label="성과 비교"><table class="cmp">
-    <thead><tr><th></th><th th:each="m : ${page.metrics}" th:text="${@words.head(m[0])}"></th></tr></thead>
-    <tbody><tr th:each="name, at : ${page.columns}" th:class="${at.first ? 'sum' : ''}"><th scope="row" th:text="${name}"></th><td th:each="m, i : ${page.metrics}"><span
-      th:class="${i.first ? @words.tone(m[at.index + 1]) : ''}" th:text="${m[at.index + 1]}"></span></td></tr></tbody></table></div>
-    <details><summary>연도별 수익률 보기</summary><table th:replace="~{parts :: grid('years', '연도', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.years})}"></table></details></section></div>
+<a class="back" th:href="@{/portfolio}">‹ 포트폴리오</a>
+<section class="card quiet" th:if="${page == null}"><h1>아직 보여 드릴 자료가 없어요</h1></section>
+<div class="g" th:if="${page != null}">
+<section class="card c12"><h1 th:text="${fall}"></h1><p class="lead gap-s">가장 높았던 때보다 얼마나 떨어져 있었는지 보여 줘요. 0%면 그날이 가장 높은 날이에요.</p><p class="key gap-m"><span class="c1" th:text="${page.columns[0]}"></span><span class="c2" th:text="${page.columns[1]}"></span></p>
+  <div class="plot" data-unit="percent" data-height="280" data-title="가장 높았던 때보다 떨어진 정도" th:data-line="${pageFall}" th:data-names="${pageNames}"></div></section>
+<section th:replace="~{parts :: months('c6', 380)}"></section>
+<section class="card c6"><h2>투자 지표</h2><p class="sub" th:text="${say.note}"></p><div th:replace="~{parts :: metrics(${page.columns}, ${page.metrics})}"></div></section>
+<th:block th:if="${#lists.size(page.months) >= 6}"><section th:replace="~{parts :: heat('years')}"></section></th:block>
+<section class="card c12"><h2>다른 묶음과 비교했어요</h2><p class="sub">보류하거나 기각한 전략을 똑같이 나눠 담았다면 어땠을지도 함께 계산해요.</p><div class="scroll" tabindex="0" role="region" aria-label="성과 비교"><table>
+  <thead><tr><th></th><th th:each="m : ${page.metrics}" th:text="${@words.head(m[0])}"></th></tr></thead>
+  <tbody><tr th:each="name, at : ${page.columns}" th:class="${at.first ? 'sum' : ''}"><th scope="row" th:text="${name}"></th><td th:each="m, i : ${page.metrics}"><span
+    th:class="${i.first ? @words.tone(m[at.index + 1]) : ''}" th:text="${m[at.index + 1]}"></span></td></tr></tbody></table></div></section>
+<section class="card c5"><h2>어디에서 벌었나요?</h2><p class="sub">수익에 보탠 정도는 날마다의 수익률을 더한 값이라, 전체 수익률과 조금 달라요.</p><div class="scroll"><table><thead><tr><th></th><th>비중</th><th>수익에 보탠 정도</th><th>위험에서 차지하는 정도</th></tr></thead>
+  <tbody><tr th:each="p : ${page.parts}"><th scope="row" th:text="${p[0]}"></th><td th:text="${p[1]}"></td><td><span th:class="${@words.tone(p[2])}" th:text="${p[2]}"></span></td><td th:text="${p[3]}"></td></tr></tbody></table></div></section>
+<section class="card c7"><h2>서로 얼마나 비슷하게 움직였나요?</h2><p class="sub">1에 가까울수록 같은 방향으로 움직였어요.</p><div class="scroll"><table class="cr">
+  <thead><tr><th th:each="v, i : ${page.correlations[0]}" th:text="${v}"></th></tr></thead>
+  <tbody><tr th:each="x, at : ${page.correlations}" th:if="${at.index > 0}"><th scope="row" th:text="${x[0]}"></th><td th:each="v, i : ${x}" th:if="${i.index > 0}" th:text="${i.index <= at.index ? v : ''}"></td></tr></tbody></table></div></section>
 </div>
-<script th:src="@{/report.js}"></script>
+<th:block th:if="${page != null}"><template id="s-months" data-title="달마다의 수익률"><div class="scroll"><table th:replace="~{parts :: grid('mm', '월', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.months})}"></table></div></template>
+<div hidden><table th:replace="~{parts :: grid('months', '월', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.months})}"></table><table th:replace="~{parts :: grid('years', '연도', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.years})}"></table></div></th:block>
+<script defer th:src="@{/report.js}"></script>
 </main>
 </html>

@@ -1,23 +1,19 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('운영 현황', 'more', ~{::main})}">
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('운영 상태', 'more', ~{::main})}">
 <main>
-<div class="band"><div class="w"><h1>운영 현황</h1>
-  <dl class="figs f6" th:object="${counts}"><div><dt>회원</dt><dd th:text="*{members}"></dd></div><div><dt>대기 중인 검증</dt><dd th:text="*{waiting}"></dd></div><div><dt>최근 7일 완료</dt><dd
-    th:text="*{done}"></dd><small th:text="'실패 ' + *{failed}"></small></div><div><dt>평균 검증 시간</dt><dd th:text="*{minutes == null ? '-' : #numbers.formatDecimal(minutes, 1, 1) + '분'}"></dd></div><div><dt>탐색한 규칙</dt><dd
-    th:text="*{ideas}"></dd></div><div><dt>탐색 후보</dt><dd th:text="*{candidates}"></dd></div></dl></div></div>
-<div class="w">
-  <div class="sides"><section><h2>백그라운드 작업</h2><p class="sub" th:if="${#lists.isEmpty(beats)}">실행 기록이 없습니다.</p>
-    <div class="scroll" th:unless="${#lists.isEmpty(beats)}"><table class="wide"><thead><tr><th>작업</th><th>상태</th><th>최근 실행</th><th>내용</th></tr></thead>
-      <tbody><tr th:each="b : ${beats}"><td th:text="${ {'worker': '검증 작업', 'collect': '시세 수집', 'market': '시장 상태', 'explore': '탐색 에이전트', 'portfolio': '모의 포트폴리오', 'backup': '백업'}[b.name] ?: b.name}"></td>
-        <td><span class="tag" th:classappend="${!b.ok ? 'bad' : b.late ? 'hold' : 'pass'}" th:text="${!b.ok ? '실패' : b.late ? '응답 없음' : '정상'}"></span></td>
-        <td th:text="${#temporals.format(b.at, 'yyyy-MM-dd HH:mm')}"></td><td class="wrap" th:text="${b.note}"></td></tr></tbody></table></div></section>
-  <section><h2>시세 수집</h2><p class="sub" th:if="${#lists.isEmpty(feeds)}">수집 기록이 없습니다.</p>
-    <div class="scroll" th:unless="${#lists.isEmpty(feeds)}"><table class="wide"><thead><tr><th>데이터</th><th>최근 거래일</th><th>최근 확인</th><th>최근 7일 실패</th></tr></thead>
-      <tbody><tr th:each="f : ${feeds}"><td th:text="${f.dataset}"></td><td th:text="${f.day}"></td><td th:text="${#temporals.format(f.at, 'yyyy-MM-dd HH:mm')}"></td><td th:text="${f.failed}"></td></tr></tbody></table></div></section></div>
-  <section><h2>오류가 발생한 검증</h2><p class="sub" th:if="${#lists.isEmpty(failures)}">오류가 없습니다.</p>
-    <div class="scroll" th:unless="${#lists.isEmpty(failures)}"><table class="wide"><thead><tr><th>번호</th><th>시도 횟수</th><th>발생 시각</th><th>오류</th></tr></thead>
-      <tbody><tr th:each="f : ${failures}"><td th:text="${f.id}"></td><td th:text="${f.attempts}"></td><td th:text="${f.at == null ? '' : #temporals.format(f.at, 'yyyy-MM-dd HH:mm')}"></td><td class="wrap"
-        th:text="${f.error}"></td></tr></tbody></table></div></section>
+<h1 th:text="${head}"></h1>
+<div class="g gap-m">
+<section class="card c12"><h2>지금 상태예요</h2><dl class="figs" th:object="${counts}"><div><dt>회원</dt><dd th:text="*{members} + '명'"></dd></div><div><dt>기다리는 검증</dt><dd th:text="*{waiting} + '개'"></dd></div><div><dt>일주일 동안 끝낸 검증</dt><dd
+  th:text="*{done} + '개'"></dd><small th:text="'실패 ' + *{failed} + '개'"></small></div><div><dt>검증 하나에 걸린 시간</dt><dd th:text="*{minutes == null ? '-' : #numbers.formatDecimal(minutes, 1, 1) + '분'}"></dd></div><div><dt>AI가 찾아본 규칙</dt><dd
+  th:text="*{ideas} + '개'"></dd><small th:text="'후보 ' + *{candidates} + '개'"></small></div></dl></section>
+<section class="card c6 w"><h2>저절로 도는 작업</h2><p class="sub" th:if="${#lists.isEmpty(beats)}">아직 돌아간 기록이 없어요.</p><ul class="rows gap-s"><li th:each="b : ${beats}"><span><b
+  th:text="${ {'worker': '검증', 'collect': '시세 받기', 'market': '시장 상태 계산', 'explore': 'AI가 새 규칙 찾기', 'portfolio': '모의 포트폴리오', 'backup': '백업'}[b.name] ?: b.name}"></b><small th:text="${@words.plain(b.note)}"></small></span><span class="r"><span class="chip"
+  th:classappend="${b.ok and !b.late ? '' : 'on'}" th:text="${!b.ok ? '실패' : b.late ? '소식이 없어요' : '정상'}"></span><small th:text="${#temporals.format(b.at, 'M월 d일 HH:mm')}"></small></span></li></ul></section>
+<section class="card c6 w"><h2>받아 온 시세</h2><p class="sub" th:if="${#lists.isEmpty(feeds)}">아직 받은 기록이 없어요.</p><ul class="rows gap-s"><li th:each="f : ${feeds}"><span><b th:text="${ {'stock': '주식', 'etf': 'ETF', 'index': '지수', 'listed': '상장한 종목 목록'}[f.dataset] ?: f.dataset}"></b><small th:text="${f.day == null ? '아직 받은 날이 없어요' : #temporals.format(f.day,
+  'yyyy년 M월 d일') + ' 자료까지 받았어요'}"></small></span><span class="r"><span class="chip" th:classappend="${f.failed > 0 ? 'on' : ''}" th:text="${f.failed > 0 ? '일주일 동안 ' + f.failed + '번 실패' : '정상'}"></span><small
+  th:text="${#temporals.format(f.at, 'M월 d일 HH:mm') + ' 확인'}"></small></span></li></ul></section>
+<section class="card c12"><h2 th:text="${#lists.isEmpty(failures) ? '멈춘 검증이 없어요' : '문제가 생긴 검증이에요'}"></h2><div class="scroll" th:unless="${#lists.isEmpty(failures)}"><table class="logs"><thead><tr><th>번호</th><th>시도</th><th>시각</th><th>오류</th></tr></thead>
+  <tbody><tr th:each="f : ${failures}"><td th:text="${f.id}"></td><td th:text="${f.attempts} + '번'"></td><td th:text="${f.at == null ? '' : #temporals.format(f.at, 'M월 d일 HH:mm')}"></td><td th:text="${f.error}"></td></tr></tbody></table></div></section>
 </div>
 </main>
 </html>

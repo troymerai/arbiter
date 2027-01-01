@@ -51,13 +51,13 @@ class Invites {
         String hash = hash(code.strip());
         String mail = email.strip().toLowerCase(Locale.ROOT);
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {  // bcrypt가 받는 한계. 한글은 한 글자가 3바이트다
-            throw new IllegalArgumentException("비밀번호가 너무 깁니다. 한글은 24자까지 사용할 수 있습니다.");
+            throw new IllegalArgumentException("비밀번호가 너무 길어요. 한글은 24자까지 쓸 수 있어요.");
         }
         String role = db.sql("SELECT role FROM invites WHERE code_hash = ? AND used_at IS NULL AND expires_at > now() FOR UPDATE")
                 .param(hash).query(String.class).optional()
-                .orElseThrow(() -> new IllegalArgumentException("유효하지 않거나 이미 사용된 초대 코드입니다."));
+                .orElseThrow(() -> new IllegalArgumentException("이미 쓴 초대 코드이거나, 맞지 않는 코드예요."));
         if (db.sql("SELECT count(*) FROM members WHERE email = ?").param(mail).query(Long.class).single() > 0) {
-            throw new IllegalArgumentException("이미 가입한 이메일입니다.");
+            throw new IllegalArgumentException("이미 가입한 이메일이에요.");
         }
         Long id = db.sql("INSERT INTO members (email, password_hash, display_name, role) VALUES (?, ?, ?, ?) RETURNING id")
                 .params(mail, passwords.encode(password), displayName.strip(), role).query(Long.class).single();

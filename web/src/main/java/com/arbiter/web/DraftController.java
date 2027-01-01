@@ -59,11 +59,11 @@ class DraftController {
     @Transactional
     public String write(@RequestParam String text, Authentication who, RedirectAttributes back) {
         String clean = text.strip();
-        String problem = clean.isEmpty() ? "전략을 입력해 주세요."
-                : clean.length() > LONGEST ? "전략은 " + LONGEST + "자 이하로 입력해 주세요." : null;
+        String problem = clean.isEmpty() ? "전략을 적어 주세요."
+                : clean.length() > LONGEST ? "전략은 " + LONGEST + "자까지 적을 수 있어요." : null;
         long owner = members.lock(who);
         if (problem == null && tooMany(owner)) {
-            problem = "분석 중인 전략이 " + maxWaiting + "개입니다. 잠시 후 다시 시도해 주세요.";
+            problem = "글 " + maxWaiting + "개를 아직 규칙으로 바꾸는 중이에요. 잠시 뒤에 다시 해 주세요.";
         }
         if (problem != null) {
             back.addFlashAttribute("problems", List.of(problem));
@@ -107,7 +107,7 @@ class DraftController {
                     .put("answer", said.isEmpty() ? "알아서 해 달라" : said.substring(0, Math.min(said.length(), LONGEST_ANSWER)));
         }
         if (answers.isEmpty() || tooMany(owner)) {
-            back.addFlashAttribute("problems", List.of("지금은 답변을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요."));
+            back.addFlashAttribute("problems", List.of("지금은 답을 반영할 수 없어요. 잠시 뒤에 다시 해 주세요."));
             return "redirect:/drafts/" + id;
         }
         return "redirect:/drafts/" + add(owner, draft.text(), json.writeValueAsString(answers));
@@ -124,10 +124,11 @@ class DraftController {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         String title = name.strip();
-        String problem = tuned == null ? "과거 성과 참고 여부를 선택해 주세요."
-                : title.isEmpty() || title.length() > 60 ? "전략 이름은 1자 이상 60자 이하로 입력해 주세요."
+        String problem = tuned == null ? "과거 차트나 수익률을 보고 정한 규칙인지 골라 주세요."
+                : title.isEmpty() || title.length() > 60 ? "전략 이름은 1자에서 60자 사이로 적어 주세요."
                 : verifications.waiting(owner) >= maxWaiting
-                ? "대기 중인 검증이 " + maxWaiting + "개입니다. 완료된 후 다시 요청해 주세요." : null;
+                ? "검증 " + maxWaiting + "개가 아직 끝나지 않았어요. 하나가 끝나면 다시 맡겨 주세요."
+                : validator.unfit(((ObjectNode) spec.deepCopy()).put("name", title).toString());
         if (problem != null) {
             back.addFlashAttribute("problems", List.of(problem));
             back.addFlashAttribute("name", title);

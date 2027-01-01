@@ -43,7 +43,10 @@ class Pages {
     void put(Model model, String name, Map<String, Object> page, List<String> lines) {
         model.addAttribute(name, page);
         model.addAttribute(name + "Equity", json.writeValueAsString(page.get("equity")));
-        model.addAttribute(name + "Drawdown", json.writeValueAsString(page.get("drawdown")));
+        if (page.get("drawdown") != null) {   // 가장 높았던 날을 1로 본 값이라, 그보다 얼마나 떨어졌는지로 바꾼다
+            model.addAttribute(name + "Fall", json.writeValueAsString(EasyMarket.rows(page.get("drawdown")).stream()
+                    .map(x -> List.of(x.get(0), Say.number(x.get(1)) - 1, Say.number(x.get(2)) - 1)).toList()));
+        }
         List<?> names = lines != null ? lines : page.get("columns") instanceof List<?> all ? all.subList(0, 2) : List.of();
         model.addAttribute(name + "Names", json.writeValueAsString(names));
     }

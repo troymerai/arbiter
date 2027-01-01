@@ -11,7 +11,10 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** 검증 하나의 진행 상태와 보고서, 그리고 전체 시험 횟수. */
 @Controller
@@ -40,7 +43,7 @@ class ReportController {
         model.addAttribute("row", row);
         model.addAttribute("moving", row.moving());
         if (row.moving()) {
-            model.addAttribute("stages", Verifications.STAGES);
+            model.addAttribute("stages", Verifications.STEPS);
             model.addAttribute("rule", pages.said(db.sql("""
                     SELECT r FROM strategies s JOIN drafts d ON d.id = s.draft_id,
                            jsonb_array_elements_text(d.proposal -> 'rule') WITH ORDINALITY AS x(r, n)
@@ -63,20 +66,44 @@ class ReportController {
         return show(s, page, model);
     }
 
-    private String show(Strategies.Strategy s, String page, Model model) {
+    private String show(Strategies.Strategy s, String text, Model model) {
+        List<Strategies.Judgement> history = strategies.history(s.id());
         model.addAttribute("s", s);
-        model.addAttribute("history", strategies.history(s.id()));
-        if (page != null) {
-            pages.put(model, "page", pages.said(page), List.of(s.name(), "벤치마크"));
-            strategies.track(s.id()).ifPresent(t -> pages.put(model, "track", pages.read(t), null));
+        model.addAttribute("history", history);
+        if (text == null) {
+            return "report";
         }
+        Map<String, Object> say = EasyReport.of(pages.read(text)), page = pages.said(text);
+        model.addAttribute("say", say);
+        pages.put(model, "page", page, List.of("이 전략", String.valueOf(say.get("bench"))));
+        List<List<Object>> equity = EasyMarket.rows(page.get("equity")), metrics = new ArrayList<>(EasyMarket.rows(page.get("metrics")));
+        if (!history.isEmpty()) {
+            model.addAttribute("asOf", Say.day(history.getFirst().day(), LocalDate.EPOCH) + " 판정");
+            if (history.getFirst().excess() != null && !metrics.isEmpty()) {
+                metrics.add(1, List.of("연 초과수익", history.getFirst().excess() + "p", "-"));
+            }
+        }
+        model.addAttribute("metrics", metrics);
+        model.addAttribute("period", equity.size() < 2 ? "" : Say.day(equity.get(1).getFirst(), LocalDate.EPOCH) + "부터 "
+                + Say.day(equity.getLast().getFirst(), LocalDate.EPOCH) + "까지의 기록이에요.");
+        strategies.track(s.id()).map(pages::read).ifPresent(t -> {
+            List<Object> first = EasyMarket.rows(t.get("metrics")).getFirst();
+            model.addAttribute("trackText", ("live".equals(t.get("kind")) ? "판결 이후 " : String.valueOf(t.get("as_of")).substring(0, 4) + "년 시뮬레이션 ") + first.get(1) + ", 평균 " + first.get(2));
+        });
         return "report";
     }
 
     @GetMapping("/ledger")
     String ledger(Model model) {
-        model.addAttribute("totals", verifications.totals());
+        Verifications.Totals t = verifications.totals();
+        model.addAttribute("totals", t);
+        long most = Math.max(Math.max(t.pass(), t.hold()), Math.max(t.reject(), 1));
+        model.addAttribute("bars", List.of(bar("통과", t.pass(), most, ""), bar("보류", t.hold(), most, ""), bar("기각", t.reject(), most, "c2")));
         return "ledger";
+    }
+
+    private static List<String> bar(String name, long count, long most, String look) {
+        return List.of(name, count + "번", "width:" + 100 * count / most + "%", look);
     }
 
     /** 모든 화면의 위쪽에 보이는 알림. */

@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+import java.util.Map;
+
 /** 모의 포트폴리오와, 판결 뒤에도 계속 굴려 보는 전략. 숫자는 작업 서버가 만든 글자를 그대로 보여 준다. */
 @Controller
 class PortfolioController {
@@ -42,14 +45,28 @@ class PortfolioController {
 
     private void putPortfolio(Model model) {  // 실제 추적이 있으면 연습보다 먼저 보인다
         db.sql("SELECT page::text FROM portfolio_pages ORDER BY kind = 'live' DESC, as_of DESC LIMIT 1").query(String.class)
-                .optional().ifPresent(text -> pages.put(model, "page", pages.read(text), null));
+                .optional().map(pages::read).ifPresent(page -> {
+                    Map<String, Object> say = EasyPortfolio.of(page);
+                    boolean alone = Boolean.TRUE.equals(say.get("alone"));
+                    pages.put(model, "page", page, alone ? List.of("모의 포트폴리오") : List.of("모의 포트폴리오", String.valueOf(EasyMarket.list(page.get("columns")).get(1))));
+                    say(model, say);
+                    model.addAttribute("fall", EasyPortfolio.fall(EasyMarket.rows(page.get("metrics"))));
+                });
     }
 
     @GetMapping("/strategies/{id}")
     String strategy(@PathVariable long id, Authentication who, Model model) {
         model.addAttribute("s", strategies.find(members.idOf(who), id));
-        strategies.track(id).ifPresent(text -> pages.put(model, "page", pages.read(text), null));
+        strategies.track(id).map(pages::read).ifPresent(page -> {
+            pages.put(model, "page", page, null);
+            say(model, EasyPortfolio.track(page));
+        });
         return "strategy";
+    }
+
+    private static void say(Model model, Map<String, Object> say) {
+        model.addAttribute("say", say);
+        model.addAttribute("asOf", say.get("asOf"));
     }
 
     @PostMapping("/strategies/{id}/follow")

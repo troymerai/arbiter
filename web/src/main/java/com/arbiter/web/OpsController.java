@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** 운영자가 보는 기록. 팀원만 볼 수 있다(SecurityConfig). 회원의 이름, 글, 전략 내용은 싣지 않는다. */
 @Controller
@@ -43,11 +44,14 @@ class OpsController {
                        (SELECT count(*) FROM explore_log WHERE outcome <> 'repeat') AS ideas,
                        (SELECT count(*) FROM explore_log WHERE outcome = 'candidate') AS candidates
                 FROM verify_queue""").query(Counts.class).single());
-        model.addAttribute("beats", db.sql("""
+        List<Beat> beats = db.sql("""
                 SELECT name, at AT TIME ZONE 'Asia/Seoul' AS at, ok, note,
                        now() - at > CASE name WHEN 'worker' THEN interval '10 minutes' WHEN 'collect' THEN interval '4 days' WHEN 'market' THEN interval '5 days' WHEN 'explore' THEN interval '8 days'
                                     WHEN 'backup' THEN interval '26 hours' ELSE interval '100 years' END AS late
-                FROM beats ORDER BY name""").query(Beat.class).list());
+                FROM beats ORDER BY name""").query(Beat.class).list();
+        long bad = beats.stream().filter(b -> !b.ok() || b.late()).count();
+        model.addAttribute("beats", beats);
+        model.addAttribute("head", beats.isEmpty() ? "아직 돌아간 작업이 없어요" : bad == 0 ? "모두 잘 돌아가고 있어요" : "확인할 작업이 " + bad + "개 있어요");
         model.addAttribute("feeds", db.sql("""
                 SELECT dataset, max(day) FILTER (WHERE status = 'ok') AS day, max(at) AT TIME ZONE 'Asia/Seoul' AS at,
                        count(*) FILTER (WHERE status = 'failed' AND at > now() - interval '7 days') AS failed

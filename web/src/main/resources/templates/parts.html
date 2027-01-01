@@ -3,116 +3,65 @@
 <!-- 판결 표시 -->
 <span th:fragment="tag(verdict)" class="tag" th:classappend="${verdict}" th:text="${@words.verdict(verdict)}"></span>
 
-<!-- 큰 숫자 다섯 칸. rows의 한 줄은 지표 이름, 우리 값, 견줄 값이다 -->
-<dl th:fragment="figs(rows, other, excess)" class="figs" th:classappend="${excess != null ? 'f6' : ''}">
-  <div th:if="${excess != null}"><dt>연 초과수익</dt><dd><span th:class="${@words.tone(excess)}" th:text="${excess}"></span><small>비용 차감 후</small></dd></div>
-  <div th:each="x, i : ${rows}"><dt th:text="${@words.head(x[0])}"></dt><dd><span
-    th:class="${i.first and excess == null ? @words.tone(x[1]) : ''}" th:text="${@words.head(x[1])}"></span><i
-    th:unless="${@words.tail(x[1]).isEmpty()}" th:text="' (' + ${@words.tail(x[1])} + ')'"></i><small th:text="${other} + ' ' + ${x[2]}"></small></dd></div>
-</dl>
-
 <!-- 표. 첫 칸은 줄의 이름이다 -->
 <table th:fragment="grid(id, first, head, rows)" th:id="${id}">
   <thead><tr><th th:text="${first}"></th><th th:each="h : ${head}" th:text="${h}"></th></tr></thead>
   <tbody><tr th:each="x : ${rows}"><td th:each="v : ${x}" th:text="${v}"></td></tr></tbody>
 </table>
 
-<!-- 누적 수익률과 낙폭 -->
-<div th:fragment="charts">
-  <div class="key"><span th:text="${page.columns[0]}"></span><span th:text="${page.columns[1]}"></span></div>
-  <h2 class="ct">누적 수익률</h2>
-  <div class="chart" data-height="300" th:attr="data-equity=${pageEquity},data-names=${pageNames}"></div>
-  <h2 class="ct">낙폭</h2>
-  <div class="chart low" data-title="낙폭" th:attr="data-drawdown=${pageDrawdown},data-names=${pageNames}"></div>
-</div>
-
-<!-- 달마다의 수익률: 막대그래프와 표 -->
-<section th:fragment="months">
-  <div class="head"><h2>월별 수익률</h2><div class="key in"><span th:text="${page.columns[0]}"></span><span th:text="${page.columns[1]}"></span></div></div>
-  <div class="bars" data-kind="pair" data-table="months" data-title="월별 수익률"></div>
-  <details><summary>표로 보기</summary>
-    <table th:replace="~{parts :: grid('months', '월', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.months})}"></table></details>
-</section>
-
-<!-- 달마다의 수익률을 색으로 -->
-<section th:fragment="heat(years)">
-  <div class="head"><h2>월별 히트맵 <span class="sub sm">%</span></h2><div class="seg" role="group" aria-label="보기">
-    <button type="button" data-gap="false" aria-pressed="true">수익률</button><button type="button" data-gap="true" aria-pressed="false"
-      th:text="${page.columns[1]} + ' 대비'"></button></div></div>
-  <div class="scroll heat" tabindex="0" role="region" aria-label="월별 수익률" data-table="months" th:attr="data-years=${years}"></div>
-</section>
-
-<!-- 지표 표: 앞의 세 칸까지 -->
-<section th:fragment="metrics">
-  <h2>지표</h2>
-  <div class="scroll"><table>
-    <thead><tr><th></th><th th:each="h, i : ${page.columns}" th:if="${i.index < 3}" th:text="${h}"></th></tr></thead>
-    <tbody><tr th:each="x : ${page.metrics}"><th scope="row" th:text="${@words.head(x[0])}"></th><td th:each="v, i : ${x}"
+<!-- 지표 표: 앞의 세 칸까지. 아래에 뜻을 풀어 적는다 -->
+<div th:fragment="metrics(columns, rows)">
+  <div class="scroll mets"><table>
+    <thead><tr><th></th><th th:each="h, i : ${columns}" th:if="${i.index < 3}" th:text="${h}"></th></tr></thead>
+    <tbody><tr th:each="x : ${rows}"><th scope="row"><th:block th:text="${@words.head(x[0])}"></th:block><small th:if="${@words.meaning(x[0]) != null}" th:text="${@words.meaning(x[0])}"></small></th><td th:each="v, i : ${x}"
       th:if="${i.index > 0 and i.index < 4}"><b th:if="${i.index == 1}" th:text="${v}"></b><th:block th:if="${i.index > 1}" th:text="${v}"></th:block></td></tr></tbody>
   </table></div>
-  <p class="soon" th:each="x : ${page.metrics}" th:if="${#strings.startsWith(x[0], '샤프') and !@words.tail(x[0]).isEmpty()}"
-     th:text="'샤프 비율과 소르티노 비율은 ' + ${@words.tail(x[0])} + '.'"></p>
-</section>
-
-<!-- 검사나 관문의 목록 -->
-<ul th:fragment="gate(items)" class="rows gate">
-  <li th:each="x : ${items}" th:class="${x.state}"><th:block th:replace="~{icons :: state(${x.state})}"></th:block><b th:text="${x.title}"></b><span class="v"
-    th:text="${x.mark}"></span><small th:unless="${#strings.isEmpty(x.text)}" th:text="${x.text}"></small><small
-    th:unless="${#strings.isEmpty(x.note)}" th:text="${x.note}"></small></li>
-</ul>
-
-<!-- 우리말로 푼 규칙 -->
-<dl th:fragment="rule(lines)" class="rows rule">
-  <div th:each="x : ${lines}"><dt th:text="${@words.key(x)}"></dt><dd th:text="${@words.body(x)}"></dd></div>
-</dl>
-
-<!-- 기다리거나 도는 검증의 남은 시간 -->
-<th:block th:fragment="wait(r)"><th:block th:if="${r.status == 'queued'}">대기 중입니다. <th:block th:if="${r.ahead > 0}">앞에 <span
-  th:text="${r.ahead}"></span>건이 있습니다. </th:block>예상 소요 시간은 약 <span th:text="${r.minutes}"></span>분입니다.</th:block><th:block
-  th:if="${r.status == 'running'}"><span th:text="${r.stage ?: '준비 중'}"></span>입니다. 약 <span th:text="${r.minutes}"></span>분 남았습니다.</th:block></th:block>
-
-<!-- 전략 목록의 한 칸씩: 연 초과수익, 판결 이후 -->
-<th:block th:fragment="numbers(r)">
-  <span><span class="x">연 초과수익</span><span class="num" th:classappend="${@words.tone(r.excess)}" th:text="${r.excess ?: ''}"></span></span>
-  <span><span class="x" th:text="${r.since ?: '판결 이후'}"></span><th:block th:if="${r.gain}"><span class="num" th:classappend="${@words.tone(r.gain)}"
-    th:text="${r.gain}"></span> <span class="sub sm num" th:text="'평균 ' + ${r.usual}"></span></th:block><span class="sub" th:unless="${r.gain}">집계 전</span></span>
-</th:block>
-<div th:fragment="listhead(second, third, rows, last)" class="hd"><span>판결</span><span>전략</span><span th:text="${third}"></span><span>연 초과수익</span><span
-  th:text="${#lists.isEmpty(rows.?[since != null]) ? '판결 이후' : rows.?[since != null][0].since}"></span><span th:text="${last}"></span></div>
-
-<!-- ARBITER의 전략 목록 -->
-<div th:fragment="shared(rows)" class="rows list">
-  <div th:replace="~{parts :: listhead('', '출처', ${rows}, '첫 판결일')}"></div>
-  <a th:each="r : ${rows}" th:href="@{/strategies/{id}/report(id=${r.id})}" th:attr="data-kinds=${r.kinds()}">
-    <span class="tag" th:replace="~{parts :: tag(${r.verdict})}"></span>
-    <span><b th:text="${r.name}"></b><small th:text="${@wording.say(r.text)}"></small></span>
-    <span class="sub">ARBITER</span><th:block th:replace="~{parts :: numbers(${r})}"></th:block>
-    <span class="sub num sm" th:text="${#temporals.format(r.first, 'yy.MM.dd')}"></span></a>
+  <p class="sub fine gap-s" th:each="x : ${rows}" th:if="${#strings.startsWith(x[0], '샤프') and !@words.tail(x[0]).isEmpty()}"
+     th:text="${@words.plain('샤프 비율과 소르티노 비율은 ' + @words.tail(x[0]) + '.')}"></p>
 </div>
 
-<!-- 판결 보고서와 성과 분석을 오가는 탭 -->
-<th:block th:fragment="switcher(s, at)">
-  <a class="back" th:href="${s.shared ? '/strategies' : '/'}" th:text="${s.shared ? '‹ 전략' : '‹ 내 전략'}"></a>
-  <div class="tabs">
-    <a th:if="${s.shared}" th:href="@{/strategies/{id}/report(id=${s.id})}" th:attr="aria-current=${at == 'report' ? 'page' : null}">판결</a>
-    <a th:if="${!s.shared and s.job != null}" th:href="@{/verifications/{id}(id=${s.job})}" th:attr="aria-current=${at == 'report' ? 'page' : null}">판결</a>
-    <a th:if="${s.verdict != null or at == 'track'}" th:href="@{/strategies/{id}(id=${s.id})}" th:attr="aria-current=${at == 'track' ? 'page' : null}">성과 분석</a>
-  </div>
-</th:block>
+<!-- 우리말로 푼 규칙 -->
+<ul th:fragment="rule(lines)" class="six">
+  <li th:each="x : ${lines}"><span><b th:text="${@words.ask(x)}"></b><small th:text="${@words.body(x)}"></small></span></li>
+</ul>
 
-<!-- 글을 적는 띠 -->
-<div th:fragment="writing(title, text)" class="band"><div class="w">
-  <form class="write" th:action="@{/drafts}" method="post">
-    <h1><label for="text" th:text="${title}"></label></h1>
-    <textarea id="text" name="text" maxlength="1000" required placeholder="매수 조건과 매도 조건을 자유롭게 입력해 주세요." th:text="${text}"></textarea>
-    <div class="chips" role="group" aria-label="예시">
-      <button type="button" data-example>1년 신고가를 돌파하면 매수해 한 달 보유</button>
-      <button type="button" data-example>최근 1년 수익률이 높은 주식 30개를 매달 교체, 최근 한 달은 제외</button>
-      <button type="button" data-example>국내 업종 ETF 중 최근 6개월 수익률 상위 3개를 매달 교체</button>
-      <button type="button" data-example>지난주에 가장 많이 하락한 주식을 사서 일주일 보유</button>
-    </div>
-    <button class="cta">전략 분석하기</button>
-  </form>
-</div></div>
-<div th:fragment="problems" th:if="${problems}" class="warn-box" role="alert"><p th:each="p : ${problems}" th:text="${p}"></p></div>
+<!-- 기다리거나 도는 검증의 남은 시간 -->
+<th:block th:fragment="wait(r)"><th:block th:if="${r.status == 'queued'}"><th:block th:if="${r.ahead > 0}">앞에 <span
+  th:text="${r.ahead}"></span>건이 있어요. </th:block>끝날 때까지 약 <span th:text="${r.minutes}"></span>분 걸려요.</th:block><th:block
+  th:if="${r.status == 'running'}">약 <span th:text="${r.minutes}"></span>분 남았어요.</th:block></th:block>
+
+<!-- 전략 목록의 한 줄 -->
+<a th:fragment="line(r)" th:href="@{/strategies/{id}/report(id=${r.id})}"><span><b th:text="${r.name}"></b><small th:text="${@easy.strategy(r.name, @wording.say(r.text))}"></small></span><span class="n"
+  th:classappend="${@words.tone(r.excess)}" th:text="${r.excess == null ? '' : @words.points(r.excess)}"></span></a>
+
+<!-- 이 전략과 평균의 달마다 수익률 -->
+<section th:fragment="months(span, tall)" class="card" th:classappend="${span}">
+  <div class="top"><div><h2>달마다 얼마나 벌었나요?</h2><p class="sub gap-t">한 달 수익률이에요.</p></div><p class="key"><span class="c1" th:text="${page.columns[0]}"></span><span class="c2" th:text="${page.columns[1]}"></span></p></div>
+  <div class="bars" data-kind="pair" data-table="months" data-title="월별 수익률" th:attr="data-height=${tall}"></div>
+  <button class="more" data-sheet="months">표로 보기</button>
+</section>
+<section th:fragment="heat(years)" class="card c12">
+  <div class="top"><div><h2>오른 달과 내린 달을 색으로 봐요</h2><p class="sub gap-t">빨강은 오른 달, 파랑은 내린 달이에요. 숫자는 수익률(%)이에요.</p></div><div class="seg" role="group" aria-label="보기">
+    <button type="button" data-gap="false" aria-pressed="true">수익률</button><button type="button" data-gap="true" aria-pressed="false">평균과의 차이</button></div></div>
+  <div class="scroll heat" tabindex="0" role="region" aria-label="월별 수익률" data-table="months" th:attr="data-years=${years}"></div>
+</section>
+<div th:fragment="problems" th:if="${problems}" class="box-wide bad" role="alert"><p th:each="p : ${problems}" th:text="${p}"></p></div>
+
+<!-- 전략 맡기기: 적는 방법, 모든 전략이 같은 것, 맡기기 전에 묻는 것, 적는 글의 예시 -->
+<div th:fragment="modes" class="seg" role="group" aria-label="전략을 적는 방법"><button type="button" data-mode="pick">하나씩 고르기</button><button type="button" data-mode="write">직접 적기</button></div>
+<section th:fragment="same" class="card"><h2>이 부분은 모든 전략이 같아요</h2><ul class="rows plain">
+  <li><span class="sub">사고파는 때</span><b class="r">조건을 확인한 다음 거래일의 시작 가격</b></li><li><span class="sub">나누는 방법</span><b class="r">모두 같은 금액</b></li>
+  <li><span class="sub">비용</span><b class="r">세금과 수수료를 빼고 계산</b></li><li><span class="sub">시험 기간</span><b class="r">2022년부터 2025년까지</b></li></ul></section>
+<th:block th:fragment="ask(name)"><label class="lb" for="name">전략 이름</label><input class="field" id="name" name="name" maxlength="60" autocomplete="off" required th:value="${name}">
+  <fieldset><legend class="lb">과거 차트나 수익률을 보고 정한 규칙인가요?</legend><div class="two-b"><label><input type="radio" name="tuned" value="false" required><span>아니요</span></label><label><input type="radio" name="tuned" value="true"><span>네</span></label></div>
+    <p class="sub why-tuned">"네"를 고르면 결과가 좋아도 보류까지만 받을 수 있어요. 차트나 수익률을 보면서 조건을 고쳤다면 "네"를 골라 주세요.</p></fieldset>
+  <p class="sub end pad-t">비슷한 전략을 여러 번 시험할수록 하나쯤은 우연히 좋아 보여요. 그래서 시험한 횟수가 많으면 통과 기준이 높아져요.<th:block th:if="${proposal != null}" th:text="' 비슷한 전략은 지금까지 ' + ${proposal.trials} + '번 시험했어요.'"></th:block></p>
+  <button class="btn full">검증 요청</button></th:block>
+<section th:fragment="examples(json)" class="card c4 w mine"><h2>이렇게 적으면 돼요</h2><p class="sub">누르면 그대로 들어가요.</p><div class="link v exs">
+  <button type="button" data-example>1년 중 가장 높은 가격을 넘은 주식을 사서 한 달 뒤에 팔아요. 사고 나서 10% 떨어지면 바로 팔아요.</button>
+  <button type="button" data-example>20일 평균 주가가 60일 평균을 넘으면 사고, 다시 아래로 내려가면 팔아요.</button>
+  <button type="button" data-example>이익에 비해 싼 주식 20개를 매달 골라요. 단, 200일 평균보다 주가가 높은 것만 골라요.</button></div>
+  <h2 class="gap-l">아직 쓸 수 없는 조건이에요</h2><p class="cant"><span class="chip">뉴스</span><span class="chip">장중 가격</span><span class="chip">배당</span><span class="chip">공매도</span><span class="chip">개인이 산 금액</span><span
+    class="chip">한 종목만 고르기</span><span class="chip">산 뒤 최고가에서 몇 % 내리면 팔기</span></p>
+  <p class="sub fine gap-h" th:if="${json}"><button type="button" class="term" data-sheet="json">전략 명세(JSON)로 맡기기</button></p></section>
 </html>

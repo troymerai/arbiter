@@ -1,7 +1,8 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${status == 404 ? '페이지를 찾을 수 없습니다' : '일시적인 오류가 발생했습니다'}, '', ~{::main})}">
-<main class="solo"><div class="form">
-  <h1 th:text="${status == 404 ? '페이지를 찾을 수 없습니다' : '일시적인 오류가 발생했습니다'}"></h1><p class="sub" th:text="${status == 404 ? '주소가 잘못되었거나 접근할 수 없는 페이지입니다.' : '잠시 후 다시 시도해 주세요.'}"></p>
-  <p class="soon"><a class="link" th:href="@{/}">내 전략으로 이동</a></p>
-</div></main>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${status == 404 ? '없는 화면이에요' : '문제가 생겼어요'}, '', ~{::main})}">
+<main class="solo"><section class="card">
+  <h1 th:text="${status == 404 ? '화면을 찾을 수 없어요' : '잠깐 문제가 생겼어요'}"></h1>
+  <p class="lead" th:text="${status == 404 ? '주소가 잘못됐거나, 볼 수 없는 화면이에요.' : '잠시 뒤에 다시 해 주세요.'}"></p>
+  <a class="btn gap-l" th:href="@{/market}">첫 화면으로 가기</a>
+</section></main>
 </html>

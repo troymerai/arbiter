@@ -1,14 +1,14 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('회원가입', '', ~{::main})}">
-<main class="solo"><div class="form">
-  <h1>회원가입</h1><p class="sub">초대받은 분만 가입할 수 있습니다.</p>
-  <form th:action="@{/join}" th:object="${form}" method="post">
-    <div class="warn-box" th:if="${#fields.hasAnyErrors()}" role="alert"><p th:each="e : ${#fields.allErrors()}" th:text="${e}"></p></div>
-    <div class="ask"><label for="code">초대 코드</label><input class="field" id="code" name="code" th:value="*{code}" autocomplete="off" required></div>
-    <div class="ask"><label for="email">이메일</label><input class="field" id="email" type="email" name="email" th:value="*{email}" autocomplete="username" required></div>
-    <div class="ask"><label for="displayName">이름</label><input class="field" id="displayName" name="displayName" th:value="*{displayName}" required></div>
-    <div class="ask"><label for="password">비밀번호 (10자 이상)</label><input class="field" id="password" type="password" name="password" minlength="10" autocomplete="new-password" required></div>
-    <button class="go">가입</button></form>
-  <p class="soon"><a class="link" th:href="@{/login}">이미 계정이 있으신가요? 로그인</a></p>
-</div></main>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('가입', '', ~{::main})}">
+<main class="solo"><section class="card">
+  <h1>초대 코드로 가입하기</h1><p class="lead">초대받은 분만 가입할 수 있어요.</p>
+  <form class="fields" th:action="@{/join}" th:object="${form}" method="post">
+    <div class="err box" th:if="${#fields.hasAnyErrors()}" role="alert"><p th:each="e : ${#fields.allErrors()}" th:text="${e}"></p></div>
+    <label for="code">초대 코드</label><input class="field" id="code" name="code" th:value="*{code}" autocomplete="off" required>
+    <label for="email">이메일</label><input class="field" id="email" type="email" name="email" th:value="*{email}" autocomplete="username" required>
+    <label for="displayName">이름</label><input class="field" id="displayName" name="displayName" th:value="*{displayName}" autocomplete="name" required>
+    <label for="password">비밀번호</label><input class="field" id="password" type="password" name="password" minlength="10" autocomplete="new-password" required aria-describedby="pw"><small class="sub fine gap-t" id="pw">10자 이상으로 정해 주세요.</small>
+    <button class="btn">가입하기</button></form>
+  <p class="cen gap-h"><a class="edit" th:href="@{/login}">이미 계정이 있어요</a></p>
+</section></main>
 </html>

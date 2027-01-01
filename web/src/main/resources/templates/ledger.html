@@ -1,12 +1,11 @@
 <!doctype html>
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('검증 기록', 'more', ~{::main})}">
 <main>
-<div class="band"><div class="w"><h1>검증 기록</h1><p class="sub">지금까지 검증한 규칙과 판정 결과의 누적 집계입니다.</p>
-  <dl class="figs" th:object="${totals}"><div><dt>검증한 규칙</dt><dd th:text="*{rules}"></dd></div><div><dt>완료된 검증</dt><dd th:text="*{runs}"></dd></div><div><dt>통과</dt><dd th:text="*{pass}"></dd></div><div><dt>판단 보류</dt><dd
-    th:text="*{hold}"></dd></div><div><dt>기각</dt><dd th:text="*{reject}"></dd></div></dl></div></div>
-<div class="w"><section><h2>집계 원칙</h2><ul class="rows text">
-  <li>기각된 결과도 삭제하거나 수정하지 않습니다.</li>
-  <li>같은 계열을 반복해서 검증할수록 우연히 좋은 결과가 나올 가능성이 커지므로, 시도 횟수에 따라 심사 기준을 높입니다.</li>
-  <li>회원이 제출한 전략의 이름과 규칙은 작성자만 볼 수 있습니다.</li></ul></section></div>
+<th:block th:object="${totals}"><h1 th:text="'지금까지 규칙 ' + *{rules} + '개를 시험했어요'"></h1><p class="lead gap-s">떨어진 결과도 지우거나 고치지 않고 모두 남겨요.</p>
+<div class="g gap-m">
+  <section class="card c8 w"><h2 th:text="'끝난 검증 ' + *{runs} + '번의 결과예요'"></h2><ul class="two viz"><li th:each="x : ${bars}"><span th:text="${x[0]}"></span><span class="n" th:text="${x[1]}"></span><span class="bar cap-b"
+    th:classappend="${x[3]}"><i th:data-s="${x[2]}"></i></span></li></ul></section>
+  <section class="card c4 w"><h2>왜 횟수를 셀까요?</h2><p class="gap-s">비슷한 전략을 여러 번 시험하면 하나쯤은 우연히 좋아 보여요. 그래서 시험한 횟수가 많을수록 통과 기준을 높여요.</p><p class="sub gap-s">회원이 맡긴 전략의 이름과 규칙은 맡긴 사람만 볼 수 있어요.</p></section>
+</div></th:block>
 </main>
 </html>

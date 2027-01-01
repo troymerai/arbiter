@@ -16,6 +16,12 @@ class Verifications {
     static final List<String> STAGES = List.of("검증 항목 선정 중", "백테스트 전 약점 검토 중", "백테스트 실행 중",
             "백테스트 결과 검토 중", "추가 검사 실행 중", "보고서 작성 중");
 
+    /** 같은 단계를 회원에게 보일 말로 적은 것. 순서가 위와 같다. */
+    static final List<List<String>> STEPS = List.of(List.of("검사할 것 정하기", "AI가 이 전략에 맞는 검사를 골라요."),
+            List.of("약점 먼저 찾기", "결과를 보기 전에 약해 보이는 곳을 적어요."), List.of("과거 기록으로 계산하기", "4년 동안 샀다면 어땠을지 계산해요."),
+            List.of("결과 따져 보기", "AI가 결과를 보고 다시 반박해요."), List.of("추가로 검사하기", "반박이 맞는지 숫자로 확인해요."),
+            List.of("보고서 쓰기", "통과, 보류, 기각 중 하나로 정해요."));
+
     /** ahead: 앞에 남은 검증 수. minutes: 끝날 때까지 남은 어림 시간. since, gain, usual: 판결 뒤에 굴려 본 자료. */
     record Row(long id, long strategy, String name, String text, int version, String status, String stage, String verdict,
                boolean draft, LocalDateTime createdAt, String error, boolean seen, long ahead, long minutes, String excess,
@@ -35,8 +41,8 @@ class Verifications {
             if (!status.equals("failed")) {
                 return null;
             }
-            return error != null && error.startsWith("명세가 맞지 않습니다") ? error
-                    : "검증 서버에 오류가 발생해 중단되었습니다. 운영자에게 알림을 보냈습니다.";
+            return error != null && error.startsWith("명세가 맞지 않습니다") ? "전략 규칙에 맞지 않는 값이 있어서 검증하지 못했어요."
+                    : "검증하는 컴퓨터에 문제가 생겨서 멈췄어요. 운영자에게 알렸어요.";
         }
     }
 

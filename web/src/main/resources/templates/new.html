@@ -1,13 +1,21 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('전략 제출', 'new', ~{::main})}">
-<main>
-<div th:replace="~{parts :: writing('검증할 전략을 입력해 주세요', ${text})}"></div>
-<div class="w"><div>
-  <div th:replace="~{parts :: problems}"></div>
-  <p class="sub">입력한 내용을 매매 규칙으로 정리해 보여 드리고, 확인을 받은 뒤 검증을 시작합니다.</p>
-  <details th:open="${spec != null}"><summary>전략 명세(JSON) 직접 입력</summary>
-    <form th:action="@{/strategies}" method="post"><label class="sub sm" for="spec">전략 명세</label>
-      <textarea class="code" id="spec" name="spec" rows="12" spellcheck="false" required th:text="${spec}"></textarea><button class="go">검증 요청</button></form></details>
-</div></div>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('내 전략 검증', 'new', ~{::main})}">
+<main th:with="typing=${text != null or spec != null and picked == null}">
+<div th:replace="~{parts :: problems}"></div>
+<div class="g wiz" id="pick" th:hidden="${typing}" th:data-start="${typing ? 'write' : 'pick'}" th:attr="data-kept=${picked}"><noscript><section class="card c12"><p>하나씩 고르려면 브라우저에서 자바스크립트를 켜 주세요.</p></section></noscript></div>
+<form class="g wiz" id="write" th:hidden="${!typing}" th:action="@{/drafts}" method="post">
+  <section class="card c8 wq"><div class="top"><h1 tabindex="-1">어떻게 사고팔지 편하게 적어 주세요</h1><div th:replace="~{parts :: modes}"></div></div>
+    <p class="lead wide-t">무엇을, 언제 사고, 언제 파는지 적으면 돼요. AI가 규칙으로 바꾼 뒤 맞는지 다시 물어봐요.</p>
+    <textarea id="text" name="text" maxlength="1000" aria-label="전략" required placeholder="예) 최근 6개월 동안 많이 오른 주식 20개를 매달 골라서 사요." th:text="${text}"></textarea>
+    <p class="ends"><span></span><span class="n" id="count"></span></p><button class="btn full" id="go">규칙으로 바꾸기</button></section>
+  <section class="card c4 w mine" th:replace="~{parts :: examples(true)}"></section>
+</form>
+<template id="s-modes"><div th:replace="~{parts :: modes}"></div></template>
+<template id="s-same"><section th:replace="~{parts :: same}"></section></template>
+<template id="s-last"><form th:action="@{/strategies}" method="post"><input type="hidden" name="spec"><input type="hidden" name="picked" value="true">
+  <th:block th:replace="~{parts :: ask('')}"></th:block></form></template>
+<template id="s-json" data-title="명세로 맡기기" data-sub="전략 명세(JSON) 형식을 아는 분을 위한 방법이에요."><form th:action="@{/strategies}" method="post"><label class="lb" for="spec">전략 명세</label><textarea class="code" id="spec" name="spec"
+  rows="18" spellcheck="false" required th:text="${picked == null ? spec : ''}"></textarea><button class="btn full">검증 요청</button></form></template>
+<script defer th:src="@{/wizard.js}"></script>
 </main>
 </html>

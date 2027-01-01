@@ -72,7 +72,7 @@ class Vix {
                 before.add(List.of(x.title(), say("%.2f", all.get(all.size() - 1 - x.days()).value())));
             }
         }
-        return Map.of("title", "VIX", "text", "S&P 500 옵션 가격에 반영된 앞으로 30일의 예상 변동성입니다. 미국 주식시장이 불안할수록 높아집니다.",
+        return Map.of("title", "VIX", "text", "미국 주가가 앞으로 30일 동안 얼마나 크게 움직일지 시장이 예상한 값이에요. 불안할수록 높아져요.",
                 "as_of", last.day().toString(), "value", say("%.2f", last.value()),
                 "change", say("%+.2f", last.value() - all.get(all.size() - 2).value()), "before", before,
                 "line", all.subList(Math.max(0, all.size() - 1 - YEAR), all.size()).stream()
