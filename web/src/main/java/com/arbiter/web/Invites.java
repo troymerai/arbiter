@@ -4,7 +4,6 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,26 +13,28 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
-import java.util.Locale;
 import java.util.Optional;
 
 /** 초대 코드를 만들고 쓴다. DB에는 코드의 해시만 남는다. */
 @Service
 class Invites {
 
-    private final JdbcClient db;
-    private final PasswordEncoder passwords;
-    private final SecureRandom random = new SecureRandom();
+    /** operator: 콘솔에 나온 첫 초대 코드로 가입하는 사람. 다른 회원의 비밀번호 코드를 만들 수 있다. */
+    record Invited(String role, boolean operator) {
+    }
 
-    Invites(JdbcClient db, PasswordEncoder passwords) {
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final JdbcClient db;
+    private final Passwords passwords;
+
+    Invites(JdbcClient db, Passwords passwords) {
         this.db = db;
         this.passwords = passwords;
     }
 
     String create(String role, Long createdBy) {
-        byte[] bytes = new byte[15];
-        random.nextBytes(bytes);
-        String code = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String code = random(15);
         db.sql("INSERT INTO invites (code_hash, role, created_by, expires_at) VALUES (?, ?, ?, now() + interval '7 days')")
                 .params(hash(code), role, createdBy).update();
         return code;
@@ -49,19 +50,25 @@ class Invites {
     @Transactional
     void join(String code, String email, String displayName, String password) {
         String hash = hash(code.strip());
-        String mail = email.strip().toLowerCase(Locale.ROOT);
-        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {  // bcrypt가 받는 한계. 한글은 한 글자가 3바이트다
-            throw new IllegalArgumentException("비밀번호가 너무 길어요. 한글은 24자까지 쓸 수 있어요.");
-        }
-        String role = db.sql("SELECT role FROM invites WHERE code_hash = ? AND used_at IS NULL AND expires_at > now() FOR UPDATE")
-                .param(hash).query(String.class).optional()
+        String mail = Passwords.clean(email), sealed = passwords.seal(password);
+        Invited by = db.sql("""
+                        SELECT role, role = 'TEAM' AND created_by IS NULL AS operator FROM invites
+                        WHERE code_hash = ? AND used_at IS NULL AND expires_at > now() FOR UPDATE""")
+                .param(hash).query(Invited.class).optional()
                 .orElseThrow(() -> new IllegalArgumentException("이미 쓴 초대 코드이거나, 맞지 않는 코드예요."));
         if (db.sql("SELECT count(*) FROM members WHERE email = ?").param(mail).query(Long.class).single() > 0) {
             throw new IllegalArgumentException("이미 가입한 이메일이에요.");
         }
-        Long id = db.sql("INSERT INTO members (email, password_hash, display_name, role) VALUES (?, ?, ?, ?) RETURNING id")
-                .params(mail, passwords.encode(password), displayName.strip(), role).query(Long.class).single();
+        Long id = db.sql("INSERT INTO members (email, password_hash, display_name, role, operator) VALUES (?, ?, ?, ?, ?) RETURNING id")
+                .params(mail, sealed, displayName.strip(), by.role(), by.operator()).query(Long.class).single();
         db.sql("UPDATE invites SET used_by = ?, used_at = now() WHERE code_hash = ?").params(id, hash).update();
+    }
+
+    /** 주소에도 넣을 수 있는 아무 글자. */
+    static String random(int size) {
+        byte[] bytes = new byte[size];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     static String hash(String code) {

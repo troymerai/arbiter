@@ -3,11 +3,13 @@
 <main class="solo"><section class="card">
   <h1>다시 만나서 반가워요</h1><p class="lead">주식을 고르는 방법이 과거에 정말 통했는지 확인해 드려요.</p>
   <p class="ok box" th:if="${param.joined}" role="status">가입이 끝났어요. 이제 로그인해 주세요.</p>
+  <p class="ok box" th:if="${param.changed}" role="status">비밀번호가 바뀌어서 모든 기기에서 로그아웃했어요. 새 비밀번호로 로그인해 주세요.</p>
   <p class="err box" th:if="${param.error}" role="alert">이메일이나 비밀번호가 맞지 않아요. 10번 틀리면 10분 동안 로그인할 수 없어요.</p>
   <form class="fields" th:action="@{/login}" method="post">
     <label for="email">이메일</label><input class="field" id="email" type="email" name="email" autocomplete="username" required>
     <label for="password">비밀번호</label><input class="field" id="password" type="password" name="password" autocomplete="current-password" required>
+    <label class="check"><input type="checkbox" name="keep" value="true" checked aria-describedby="keep">로그인 유지하기</label><small class="sub fine" id="keep">30일 동안 유지돼요. 여럿이 쓰는 컴퓨터라면 꺼 주세요.</small>
     <button class="btn">로그인</button></form>
-  <p class="cen gap-h"><a class="edit" th:href="@{/join}">초대 코드로 가입하기</a></p>
+  <p class="cen gap-h links"><a class="edit" th:href="@{/reset}">비밀번호를 잊었어요</a><a class="edit" th:href="@{/join}">초대 코드로 가입하기</a></p>
 </section></main>
 </html>

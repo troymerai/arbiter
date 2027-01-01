@@ -1,6 +1,7 @@
 package com.arbiter.web;
 
 import com.sun.net.httpserver.HttpServer;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -38,6 +40,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
@@ -55,6 +58,8 @@ class WebFlowTest {
     JdbcClient db;
     @Autowired
     Invites invites;
+    @Autowired
+    Passwords passwords;
     @Autowired
     Wording wording;
     @Autowired
@@ -190,6 +195,161 @@ class WebFlowTest {
         mvc.perform(post("/login").with(csrf()).param("email", mail.toUpperCase()).param("password", "test-password-1"))
                 .andExpect(redirectedUrl("/login?error"));
         member("MEMBER");  // 다른 사람은 들어올 수 있다
+    }
+
+    /** 로그인 유지를 켜고 들어온 브라우저의 쿠키. */
+    private Cookie keep(String mail, String password) throws Exception {
+        Cookie c = mvc.perform(post("/login").with(csrf()).param("email", mail).param("password", password).param("keep", "true"))
+                .andExpect(redirectedUrl("/market")).andReturn().getResponse().getCookie(Logins.COOKIE);
+        assertThat(c).isNotNull();
+        return c;
+    }
+
+    private String joined(String role, Long by) throws Exception {
+        String mail = mail();
+        join(invites.create(role, by), mail, null);
+        db.sql("UPDATE members SET agreed = ? WHERE email = ?").params(Agreement.VERSION, mail).update();
+        return mail;
+    }
+
+    private void reset(String mail, String code, String next, String expected) throws Exception {
+        mvc.perform(post("/reset").with(csrf()).param("email", mail).param("code", code).param("next", next))
+                .andExpect(expected == null ? redirectedUrl("/login?changed") : content().string(containsString(expected)));
+    }
+
+    @Test
+    void 로그인을_유지하면_세션이_사라져도_그대로_쓰고_로그아웃하면_끊긴다() throws Exception {
+        String mail = joined("MEMBER", null);
+        Cookie one = keep(mail, "test-password-1"), two = keep(mail, "test-password-1");
+        assertThat(one.getMaxAge()).isEqualTo(30 * 24 * 60 * 60);
+        assertThat(one.isHttpOnly()).isTrue();
+        assertThat(one.getAttribute("SameSite")).isEqualTo("Lax");
+        assertThat(one.getValue()).isNotEqualTo(two.getValue());
+        // 세션 없이 쿠키만 보낸다: 웹을 다시 켰거나 브라우저를 닫았다 연 것과 같다
+        MockHttpSession back = (MockHttpSession) mvc.perform(get("/portfolio").cookie(one)).andExpect(status().isOk())
+                .andReturn().getRequest().getSession();
+        mvc.perform(get("/portfolio").session(back)).andExpect(status().isOk());
+        String token = new String(Base64.getDecoder().decode(one.getValue()), StandardCharsets.UTF_8);
+        assertThat(db.sql("SELECT count(*) FROM logins WHERE token_hash IN (?, ?)").params(token, one.getValue()).query(Long.class).single()).isZero();
+        mvc.perform(post("/logout").with(csrf()).session(back).cookie(one)).andExpect(redirectedUrl("/login"))
+                .andExpect(cookie().maxAge(Logins.COOKIE, 0));
+        mvc.perform(get("/portfolio").cookie(one)).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/portfolio").cookie(two)).andExpect(status().isOk());  // 다른 기기는 그대로다
+        db.sql("UPDATE logins SET until = now() - interval '1 minute' WHERE member_id = (SELECT id FROM members WHERE email = ?)").param(mail).update();
+        mvc.perform(get("/portfolio").cookie(two)).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/portfolio").cookie(new Cookie(Logins.COOKIE, "%%%"))).andExpect(redirectedUrl("/login"));
+        mvc.perform(post("/login").with(csrf()).param("email", mail).param("password", "test-password-1"))
+                .andExpect(cookie().maxAge(Logins.COOKIE, 0));  // 유지하지 않기로 하고 들어오면 남기지 않는다
+    }
+
+    @Test
+    void 쓸_때마다_30일이_다시_시작된다() throws Exception {
+        String mail = joined("MEMBER", null);
+        Cookie c = keep(mail, "test-password-1");
+        db.sql("UPDATE logins SET until = now() + interval '1 day' WHERE member_id = (SELECT id FROM members WHERE email = ?)").param(mail).update();
+        mvc.perform(get("/portfolio").cookie(c)).andExpect(status().isOk()).andExpect(cookie().value(Logins.COOKIE, c.getValue()));
+        assertThat(db.sql("SELECT until > now() + interval '29 days' FROM logins WHERE member_id = (SELECT id FROM members WHERE email = ?)")
+                .param(mail).query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
+    void 같은_브라우저로_다른_회원이_들어오면_앞사람의_로그인은_지워진다() throws Exception {
+        Cookie first = keep(joined("MEMBER", null), "test-password-1");
+        mvc.perform(post("/login").with(csrf()).cookie(first).param("email", joined("MEMBER", null)).param("password", "test-password-1")
+                .param("keep", "true")).andExpect(redirectedUrl("/market"));
+        mvc.perform(get("/portfolio").cookie(first)).andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    void 비밀번호를_바꾸면_모든_기기에서_끊긴다() throws Exception {
+        String mail = joined("MEMBER", null), other = joined("MEMBER", null);
+        Cookie phone = keep(mail, "test-password-1"), stranger = keep(other, "test-password-1");
+        MockHttpSession here = login(mail), there = login(mail), revived = (MockHttpSession) mvc.perform(get("/portfolio").cookie(phone))
+                .andExpect(status().isOk()).andReturn().getRequest().getSession(), others = login(other);
+        mvc.perform(get("/password").session(here)).andExpect(content().string(containsString("비밀번호를 바꿔요")));
+        mvc.perform(post("/password").with(csrf()).session(here).param("now", "wrong-password").param("next", "test-password-2"))
+                .andExpect(content().string(containsString("지금 비밀번호가 맞지 않아요")));
+        mvc.perform(post("/password").with(csrf()).session(here).param("now", "test-password-1").param("next", "short"))
+                .andExpect(content().string(containsString("10자에서 64자")));
+        mvc.perform(post("/password").with(csrf()).session(here).param("now", "test-password-1").param("next", "가".repeat(25)))
+                .andExpect(content().string(containsString("너무 길어요")));
+        mvc.perform(get("/portfolio").session(there)).andExpect(status().isOk());  // 틀렸을 때는 아무것도 끊지 않는다
+        mvc.perform(post("/password").with(csrf()).session(here).param("now", "test-password-1").param("next", "test-password-2"))
+                .andExpect(redirectedUrl("/login?changed"));
+        for (MockHttpSession s : new MockHttpSession[]{here, there, revived}) {
+            mvc.perform(get("/portfolio").session(s)).andExpect(redirectedUrl("/login?changed"));
+        }
+        mvc.perform(get("/portfolio").cookie(phone)).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/portfolio").session(others)).andExpect(status().isOk());
+        mvc.perform(get("/portfolio").cookie(stranger)).andExpect(status().isOk());
+        mvc.perform(post("/login").with(csrf()).param("email", mail).param("password", "test-password-1")).andExpect(redirectedUrl("/login?error"));
+        keep(mail, "test-password-2");
+    }
+
+    @Test
+    void 일회용_코드로_비밀번호를_다시_정한다() throws Exception {
+        String mail = joined("MEMBER", null);
+        Cookie phone = keep(mail, "test-password-1");
+        long operator = db.sql("SELECT id FROM members WHERE email = ?").param(joined("TEAM", null)).query(Long.class).single();
+        mvc.perform(get("/reset")).andExpect(content().string(containsString("운영자에게 코드를")));
+        String old = passwords.code(mail, operator), code = passwords.code(" " + mail.toUpperCase() + " ", operator);
+        assertThat(db.sql("SELECT count(*) FROM resets WHERE code_hash = ?").param(code).query(Long.class).single()).isZero();
+        reset(mail, old, "test-password-2", "코드가 맞지 않아요");                       // 새로 만들면 앞의 코드는 못 쓴다
+        reset(joined("MEMBER", null), code, "test-password-2", "코드가 맞지 않아요");    // 남의 코드로는 못 바꾼다
+        reset(mail, code, "가".repeat(25), "너무 길어요");                              // 비밀번호가 틀린 꼴이면 코드는 남는다
+        for (int i = 0; i < LoginGuard.TRIES; i++) {
+            mvc.perform(post("/login").with(csrf()).param("email", mail).param("password", "wrong-password"));
+        }
+        reset(mail, code, "test-password-2", null);
+        mvc.perform(get("/portfolio").cookie(phone)).andExpect(redirectedUrl("/login"));
+        keep(mail, "test-password-2");                                                  // 여러 번 틀려 막혀 있었어도 바로 들어온다
+        reset(mail, code, "test-password-3", "코드가 맞지 않아요");                      // 한 번만 쓴다
+        String late = passwords.code(mail, operator);
+        db.sql("UPDATE resets SET expires_at = now() - interval '1 second' WHERE code_hash = ?").param(Invites.hash(late)).update();
+        reset(mail, late, "test-password-3", "코드가 맞지 않아요");
+        assertThatThrownBy(() -> passwords.code("system@arbiter.invalid", operator)).hasMessageContaining("가입한 이메일이 아니에요");
+    }
+
+    @Test
+    void 코드를_열_번_틀리면_잠시_막는다() throws Exception {
+        String mail = joined("MEMBER", null);
+        long operator = db.sql("SELECT id FROM members WHERE email = ?").param(joined("TEAM", null)).query(Long.class).single();
+        String code = passwords.code(mail, operator);
+        for (int i = 0; i < LoginGuard.TRIES; i++) {
+            reset(mail, "wrong-code", "test-password-2", "코드가 맞지 않아요");
+        }
+        reset(mail, code, "test-password-2", "잠시 막았어요");
+        keep(mail, "test-password-1");  // 로그인은 막지 않는다. 남이 일부러 틀려서 못 들어오게 할 수 없다
+    }
+
+    @Test
+    void 비밀번호_코드는_운영자만_만든다() throws Exception {
+        String operator = joined("TEAM", null);
+        long id = db.sql("SELECT id FROM members WHERE email = ?").param(operator).query(Long.class).single();
+        String member = joined("MEMBER", id), team = joined("TEAM", id);
+        assertThat(db.sql("SELECT operator FROM members WHERE email IN (?, ?, ?) ORDER BY id").params(operator, member, team)
+                .query(Boolean.class).list()).containsExactly(true, false, false);
+        for (String mail : new String[]{member, team}) {
+            mvc.perform(get("/reset-codes").session(login(mail))).andExpect(status().isForbidden());
+            mvc.perform(post("/reset-codes").with(csrf()).session(login(mail)).param("email", operator)).andExpect(status().isForbidden());
+            mvc.perform(get("/market").session(login(mail))).andExpect(content().string(not(containsString("/reset-codes"))));
+        }
+        mvc.perform(get("/invites").session(login(team))).andExpect(status().isOk());
+        MockHttpSession who = login(operator);
+        mvc.perform(get("/market").session(who)).andExpect(content().string(containsString("/reset-codes")));
+        mvc.perform(post("/reset-codes").with(csrf()).session(who).param("email", member)).andExpect(content().string(containsString("class=\"secret\"")));
+        mvc.perform(post("/reset-codes").with(csrf()).session(who).param("email", mail())).andExpect(content().string(containsString("가입한 이메일이 아니에요")));
+    }
+
+    @Test
+    void 적던_전략은_회원_번호로_나누어_브라우저에_둔다() throws Exception {
+        String mail = joined("MEMBER", null);
+        long id = db.sql("SELECT id FROM members WHERE email = ?").param(mail).query(Long.class).single();
+        MockHttpSession who = login(mail);
+        mvc.perform(get("/new").session(who)).andExpect(content().string(containsString("data-me=\"" + id + "\"")))
+                .andExpect(content().string(not(containsString("data-returned"))));
+        mvc.perform(post("/strategies").with(csrf()).session(who).param("spec", "{}").param("picked", "true"))
+                .andExpect(content().string(containsString("data-returned"))).andExpect(content().string(containsString("data-start=\"pick\"")));
     }
 
     @Test

@@ -21,7 +21,7 @@ import java.time.Duration;
 @Controller
 class Agreement {
 
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     private static final String DONE = "agreed";
 
     private final JdbcClient db;
@@ -59,7 +59,7 @@ class Agreement {
 
         @Override
         public void addInterceptors(InterceptorRegistry registry) {
-            registry.addInterceptor(this).excludePathPatterns("/agree", "/login", "/join", "/error", "/*.css", "/*.js", "/fonts/**");
+            registry.addInterceptor(this).excludePathPatterns("/agree", "/login", "/join", "/reset", "/error", "/*.css", "/*.js", "/fonts/**");
         }
 
         /** 글꼴은 2MB라 한 번 받으면 다시 받지 않게 한다. 글꼴을 바꾸면 파일 이름도 바꾼다. */

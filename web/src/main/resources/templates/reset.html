@@ -1,0 +1,13 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('비밀번호 다시 정하기', '', ~{::main})}">
+<main class="solo"><section class="card">
+  <h1>비밀번호를 다시 정해요</h1><p class="lead">초대해 준 운영자에게 코드를 받아 주세요. 코드는 30분 동안 한 번만 쓸 수 있어요.</p>
+  <form class="fields" th:action="@{/reset}" th:object="${form}" method="post">
+    <div class="err box" th:if="${#fields.hasAnyErrors()}" role="alert"><p th:each="e : ${#fields.allErrors()}" th:text="${e}"></p></div>
+    <label for="email">이메일</label><input class="field" id="email" type="email" name="email" th:value="*{email}" autocomplete="username" required>
+    <label for="code">운영자에게 받은 코드</label><input class="field" id="code" name="code" th:value="*{code}" autocomplete="off" required>
+    <label for="next">새 비밀번호</label><input class="field" id="next" type="password" name="next" minlength="10" maxlength="64" autocomplete="new-password" required aria-describedby="pw"><small class="sub fine gap-t" id="pw">10자 이상으로 정해 주세요.</small>
+    <button class="btn">다시 정하기</button></form>
+  <p class="cen gap-h"><a class="edit" th:href="@{/login}">로그인으로 돌아가기</a></p>
+</section></main>
+</html>

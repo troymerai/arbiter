@@ -34,16 +34,25 @@ class LoginGuard {
 
     @EventListener
     void wrong(AuthenticationFailureBadCredentialsEvent event) {
+        miss(event.getAuthentication().getName());
+    }
+
+    /** 비밀번호를 바꾸거나 다시 정하는 화면도 같은 방법으로 막는다. who 앞에 화면 이름을 붙여 로그인과 따로 센다. */
+    void miss(String who) {
         if (missed.size() >= REMEMBERED) {
             missed.values().removeIf(Misses::old);
         }
-        missed.merge(key(event.getAuthentication().getName()), new Misses(1, Instant.now()),
+        missed.merge(key(who), new Misses(1, Instant.now()),
                 (a, b) -> a.old() ? b : new Misses(a.count() + 1, b.last()));
     }
 
     @EventListener
     void right(AuthenticationSuccessEvent event) {
-        missed.remove(key(event.getAuthentication().getName()));
+        clear(event.getAuthentication().getName());
+    }
+
+    void clear(String who) {
+        missed.remove(key(who));
     }
 
     private static String key(String email) {

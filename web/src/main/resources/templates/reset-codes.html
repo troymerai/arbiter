@@ -1,0 +1,11 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('비밀번호 코드 만들기', 'more', ~{::main})}">
+<main class="solo"><section class="card">
+  <h1>비밀번호 코드를 만들어요</h1><p class="lead">비밀번호를 잊은 회원에게 전해 주는 코드예요. 30분 동안 한 번만 쓸 수 있어요.</p>
+  <p class="err box" th:if="${problem}" role="alert" th:text="${problem}"></p>
+  <div th:if="${code}" role="status"><p class="secret" th:text="${code}"></p><p class="sub gap-s">이 화면을 떠나면 다시 볼 수 없어요. 회원은 로그인 화면의 '비밀번호를 잊었어요'에서 이 코드를 적으면 돼요.</p></div>
+  <form class="fields" th:action="@{/reset-codes}" method="post">
+    <label for="email">회원 이메일</label><input class="field" id="email" type="email" name="email" th:value="${email}" autocomplete="off" required aria-describedby="who"><small class="sub fine gap-t" id="who">코드를 가진 사람은 비밀번호를 바꿀 수 있어요. 본인이 맞는지 먼저 확인해 주세요.</small>
+    <button class="btn" th:text="${code} ? '새로 만들기' : '코드 만들기'"></button></form>
+</section></main>
+</html>
