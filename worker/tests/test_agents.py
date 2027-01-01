@@ -199,16 +199,31 @@ def test_blind_claim_in_the_report_has_no_foreign_words(tester, tmp_path):
 
 
 def test_fields_a_factor_does_not_use_are_ignored_in_model_answers():
-    from arbiter.agents.shapes import Interpretation
+    from arbiter.agents.rule_shapes import Interpretation
 
     entry = {"left": {"kind": "close", "n": 1, "skip": 0}, "op": ">", "right": {"kind": "highest_close", "n": 250, "skip": 1}}
-    rule = Interpretation.model_validate({"name": "신고가", "rule": {"entry": [entry], "hold_days": 20}}).rule
+    rule = Interpretation.model_validate({"name": "신고가", "rule": {"type": "event", "entry": [entry], "hold_days": 20, "stop_loss": -0.05}}).rule
     assert (rule.entry[0].left.n, rule.entry[0].right.n, rule.entry[0].right.skip) == (None, 250, 0)
+    assert rule.stop_loss == 0.05  # "5% 손절"을 -0.05로 적어도 뜻은 하나다
+
+
+def test_the_same_condition_said_backwards_is_the_same_rule():
+    from arbiter.agents.rule_shapes import Interpretation
+
+    low, close = {"kind": "lowest_close", "n": 20}, {"kind": "close"}
+
+    def made(left, op, right):
+        rule = {"type": "event", "entry": [{"left": left, "op": op, "right": right}], "hold_days": 5}
+        return Interpretation.model_validate({"name": "하향 돌파", "rule": rule}).rule
+
+    assert made(low, "cross_above", close) == made(close, "cross_below", low)
+    assert made(close, ">", low).entry[0].op == ">"
 
 
 def test_the_model_may_not_leave_out_a_field():
     """기본값이 있는 칸이라도 빼먹으면 찾은 결함이 사라진다."""
-    from arbiter.agents.shapes import BlindRebuttal, Interpretation
+    from arbiter.agents.rule_shapes import Interpretation
+    from arbiter.agents.shapes import BlindRebuttal
     from arbiter.llm.client import every_field
 
     assert every_field(BlindRebuttal.model_json_schema())["required"] == ["defects", "concerns"]
@@ -272,7 +287,7 @@ def test_headline_must_carry_a_reason(tester, tmp_path, headline, label):
     assert only_a_label(headline, "시험") is label
     if label:
         out = go(FakeLLM(verdict=GOOD["verdict"] | {"headline": "판결"}), tester, tmp_path)
-        assert "못 넘은 관문" in out["report"]["headline"]
+        assert "넘지 못해" in out["report"]["headline"]
 
 
 def test_finding_does_not_contradict_the_check(tester, tmp_path):

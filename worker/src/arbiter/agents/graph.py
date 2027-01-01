@@ -18,6 +18,8 @@ from langgraph.graph import END, START, StateGraph
 
 from arbiter.agents import report_text as rt
 from arbiter.agents.backtester import Backtester
+from arbiter.agents.flip import flip_conditions
+from arbiter.agents.polish import honest_quotes, polish
 from arbiter.agents.shapes import (
     DEFAULT_CHECK,
     ENGINE_PREVENTS,
@@ -105,6 +107,11 @@ class VerdictView(TypedDict):
     trial_count: int
 
 
+class ExploreView(TypedDict):     # 탐색 구간의 숫자만. 확인 구간은 넘었는지와 못 넘은 관문의 이름뿐이다
+    tries: list[dict]             # rule, dev, outcome, failed
+    families: dict[str, int]      # 계열마다 지금까지 해 본 규칙 수
+
+
 @lru_cache
 def prompt(name: str) -> str:
     return (PROMPTS / name).read_text(encoding="utf-8")
@@ -112,9 +119,13 @@ def prompt(name: str) -> str:
 
 @lru_cache
 def code_version() -> str:
+    """마지막 커밋 번호. 커밋하지 않은 변경이 있으면 끝에 +를 붙인다."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "--no-optional-locks", *args], cwd=REPO, capture_output=True, text=True).stdout.strip()
+
     try:
-        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True)
-        return out.stdout.strip() or "uncommitted"
+        head = git("rev-parse", "--short", "HEAD")
+        return head + ("+" if git("status", "--porcelain") else "") if head else "uncommitted"
     except OSError:
         return "unknown"
 
@@ -331,14 +342,17 @@ class Flow:
         verdict = decide(gates)  # 판정은 코드가 정한다. 반박은 통과를 보류로 낮출 수만 있다
         numbers = number_table(s["result"], s["checks"])
         text, failures = self._write(s, verdict, gates, numbers)
-        rebuttals = [Rebuttal.model_validate(r) for r in s["rebuttals"]]
-        parts = [text.headline, *text.reasons, text.strongest_rebuttal, *text.flip_conditions]
+        wrote = [s["spec"]["original_text"], *s["spec"]["interpretations"], OUR_METHOD]
+        neat = lambda t: polish(honest_quotes(t, *wrote))  # noqa: E731
+        rebuttals = [Rebuttal.model_validate(r | {"claim": neat(r["claim"]), "finding": neat(r["finding"])})
+                     for r in s["rebuttals"]]
+        parts = [text.headline, *text.reasons, text.strongest_rebuttal]
+        say = lambda t: neat(rt.fill(t, numbers))  # noqa: E731
         a = self.cfg["agents"]
         report = VerdictReport(
-            report_id=f"vr-{s['run_id']}", draft=True, verdict=verdict, headline=rt.fill(text.headline, numbers),
-            reasons=[rt.fill(x, numbers) for x in text.reasons],
-            strongest_rebuttal=rt.fill(text.strongest_rebuttal, numbers),
-            flip_conditions=[rt.fill(x, numbers) for x in text.flip_conditions],
+            report_id=f"vr-{s['run_id']}", draft=True, verdict=verdict, headline=say(text.headline),
+            reasons=[say(x) for x in text.reasons], strongest_rebuttal=say(text.strongest_rebuttal),
+            flip_conditions=flip_conditions(verdict, [*gates, sealed], rebuttals),
             spec=StrategySpec.model_validate(s["spec"]), result_ids=[result.result_id], gates=[*gates, sealed],
             rebuttals=rebuttals, trial_count=s.get("trial_count", 1),
             cited_numbers={k: numbers[k] for k in rt.cited(*parts)},
@@ -368,9 +382,8 @@ class Flow:
                 issues.append(str(exc))
                 break
             out = VerdictText(headline=tidy(out.headline), reasons=[tidy(x) for x in out.reasons],
-                              strongest_rebuttal=tidy(out.strongest_rebuttal),
-                              flip_conditions=[tidy(x) for x in out.flip_conditions])
-            found = [p for t in (out.headline, *out.reasons, out.strongest_rebuttal, *out.flip_conditions)
+                              strongest_rebuttal=tidy(out.strongest_rebuttal))
+            found = [p for t in (out.headline, *out.reasons, out.strongest_rebuttal)
                      for p in rt.problems(t, numbers, allowed)]
             wrong = [k for k, v in SOUNDS_LIKE.items() if k != verdict and v.search(out.headline)]
             if wrong:
@@ -388,26 +401,27 @@ class Flow:
     @staticmethod
     def _drop_bad_sentences(out: VerdictText, numbers: dict[str, float], allowed: set[str]) -> VerdictText | None:
         """어긴 문장이 몇 개뿐이고 나머지로 뜻이 통하면 그 문장만 뺀다."""
-        parts = [out.headline, *out.reasons, out.strongest_rebuttal, *out.flip_conditions]
+        parts = [out.headline, *out.reasons, out.strongest_rebuttal]
         bad = sum(bool(rt.problems(s, numbers, allowed)) for t in parts for s in rt.SENTENCE.split(t))
         reasons = [x for t in out.reasons if (x := rt.salvage(t, numbers, allowed, ""))]
-        flips = [x for t in out.flip_conditions if (x := rt.salvage(t, numbers, allowed, ""))]
         headline, strongest = (rt.salvage(t, numbers, allowed, "") for t in (out.headline, out.strongest_rebuttal))
-        if bad > MAX_DROPPED or len(reasons) < 2 or not (flips and headline and strongest):
+        if bad > MAX_DROPPED or len(reasons) < 2 or not (headline and strongest):
             return None
-        return VerdictText(headline=headline, reasons=reasons, strongest_rebuttal=strongest, flip_conditions=flips)
+        return VerdictText(headline=headline, reasons=reasons, strongest_rebuttal=strongest)
 
     @staticmethod
     def _plain(verdict: str, gates: list[GateResult], rebuttals: list[dict]) -> VerdictText:
         """모델이 규칙을 끝내 지키지 못하면 코드가 관문 설명을 그대로 옮긴다."""
         failed = [g for g in gates if g.outcome in (GateOutcome.hold, GateOutcome.rejected)]
-        names = ", ".join(rt.NAMES.get(g.gate, g.gate) for g in failed) or "없음"
+        names = ", ".join(rt.NAMES.get(g.gate, g.gate) for g in failed[:3]) + (" 등" if len(failed) > 3 else "")
+        ending = {"pass": "모든 관문을 넘어 통과했다.",
+                  "hold": f"{names} 관문 {len(failed)}개를 넘지 못해 판단 보류로 남겼다.",
+                  "reject": f"{names} 관문 {len(failed)}개를 넘지 못해 기각했다."}
         worst = next((r for r in rebuttals if r["status"] != "refuted"), rebuttals[0] if rebuttals else None)
         return VerdictText(
-            headline=f"{VERDICT_KO[verdict]}. 못 넘은 관문: {names}.",
+            headline=ending[verdict],
             reasons=[rt.gate_line(g.gate, g.value, g.threshold, g.detail) for g in failed][:5] or ["관문을 모두 넘었다"],
-            strongest_rebuttal=worst["claim"] if worst else "남은 반박이 없다",
-            flip_conditions=["자료가 더 쌓인 뒤 분기 재심에서 못 넘은 관문을 넘는다"])
+            strongest_rebuttal=worst["claim"] if worst else "남은 반박이 없다")
 
     def build(self, checkpointer=None):
         g = StateGraph(State)

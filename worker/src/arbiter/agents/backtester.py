@@ -20,13 +20,15 @@ class Backtester(Protocol):
 
 
 class SegmentBacktester:
-    """한 구간(기본은 확인 구간)만 본다. 넘겨받은 시세에 봉인 구간이 있으면 거부한다."""
+    """한 구간(기본은 확인 구간)만 본다. 넘겨받은 시세에 보면 안 되는 구간이 있으면 거부한다."""
 
     def __init__(self, market: Market, name: str = "confirm", start: dt.date | None = None,
                  end: dt.date | None = None):
         sealed_from = segment("sealed")[0]
         if market.prices["date"].max() >= sealed_from and name != "sealed":
             raise PermissionError("봉인 구간이 섞인 시세로는 확인 구간 검증을 할 수 없습니다")
+        if name == "dev" and market.prices["date"].max() > segment("dev")[1]:
+            raise PermissionError("탐색에는 탐색 구간까지만 담은 시세를 씁니다")
         begin, finish = segment(name) if name in ("dev", "confirm") else (start, end)
         self.market, self.name = market, name
         self.start, self.end = start or begin, end or finish

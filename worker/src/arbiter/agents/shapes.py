@@ -5,9 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
-
-from arbiter.contracts import EventRule, RankRule
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 
 class Weakness(StrEnum):
@@ -121,26 +119,3 @@ class VerdictText(BaseModel):
     headline: Annotated[str, Field(min_length=1, max_length=200)]
     reasons: Annotated[list[Text], Field(min_length=1, max_length=5)]
     strongest_rebuttal: Text
-    flip_conditions: Annotated[list[Text], Field(min_length=1, max_length=4)]
-
-
-def _drop_unused(value):
-    """그 지표가 쓰지 않는 칸을 비운다. 모델은 빈칸도 채우려고 하는데, 뜻이 달라지지는 않는다."""
-    if isinstance(value, list):
-        return [_drop_unused(v) for v in value]
-    if not isinstance(value, dict):
-        return value
-    out = {k: _drop_unused(v) for k, v in value.items()}
-    if out.get("kind") == "close":
-        out.pop("n", None)
-    if "kind" in out and out["kind"] != "return":
-        out.pop("skip", None)
-    return out
-
-
-class Interpretation(BaseModel):
-    name: str
-    rule: Annotated[EventRule | RankRule | None, BeforeValidator(_drop_unused)]
-    interpretations: list[str] = []
-    questions: list[str] = []
-    unsupported: list[str] = []

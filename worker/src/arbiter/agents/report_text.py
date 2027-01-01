@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 
 ID = re.compile(r"\{\{\s*([A-Za-z0-9_.]+)\s*\}\}")
@@ -15,8 +16,9 @@ GAIN_AFTER = re.compile(r"^[^.{]{0,14}?(더 벌|앞섰|앞선|이겼|웃돌|높�
 
 COUNTS = ("trades", "years_with_trades", "trial_count", "skipped_halted", "skipped_limit", "delisted_exits",
           "up_months", "down_months", "draws", "removed", "min_sample", "average_positions")
-RATIOS = ("sharpe", "sortino", "beta", "turnover_per_year", "first_half", "second_half",
-          "best_year_out")
+RATIOS = ("sharpe", "sortino", "beta", "turnover_per_year")
+LOGS = ("first_half", "second_half", "best_year_out")  # 로그로 잰 값. 읽는 사람에게는 %로 바꿔 보인다
+SHARES = ("deflated_sharpe", "param_neighbors", "beats_share", "share_over_1pct")
 
 
 def format_number(key: str, value: float) -> str:
@@ -25,8 +27,12 @@ def format_number(key: str, value: float) -> str:
         return f"{value:,.0f}"
     if last in RATIOS:
         return f"{value:.2f}"
+    if last in LOGS:
+        return f"{math.expm1(value) * 100:+.1f}%"
     if "excess" in last or last in ("alpha", "after_cost", "simple_version"):
         return f"{value * 100:+.1f}%p"
+    if last in SHARES:
+        return f"{value * 100:.1f}".removesuffix(".0") + "%"
     return f"{value * 100:.1f}%"
 
 
@@ -118,12 +124,13 @@ MEANS = {
     "gate.deflated_sharpe": "시도 횟수를 반영해도 금리보다 더 번 것이 우연이 아닐 확률",
     "gate.param_neighbors": "규칙의 숫자를 조금 바꿔도 비교 기준을 이긴 비율",
     "gate.simple_version": "추가 조건을 뺀 핵심 규칙의 연 초과 성과",
-    "gate.best_year_out": "가장 좋았던 해를 뺀 나머지의 로그 초과 성과 합. 0보다 작으면 한 해에 몰린 성과",
+    "gate.best_year_out": "가장 좋았던 해를 뺀 나머지 기간에 비교 기준보다 더 불어난 정도. 0보다 작으면 한 해에 몰린 성과",
     "trial_count": "같은 계열을 시험한 횟수",
     "execution_delay.excess_cagr": "하루 더 늦게, 곧 신호 이틀 뒤 시가에 사고팔 때의 연 초과 성과",
     "regime_split.up_months": "비교 기준이 오른 달의 수", "regime_split.down_months": "비교 기준이 내린 달의 수",
     "regime_split.up_excess": "오른 달의 월평균 초과 성과", "regime_split.down_excess": "내린 달의 월평균 초과 성과",
-    "subperiods.first_half": "기간 앞 절반의 로그 초과 성과", "subperiods.second_half": "기간 뒤 절반의 로그 초과 성과",
+    "subperiods.first_half": "기간 앞 절반에 비교 기준보다 더 불어난 정도",
+    "subperiods.second_half": "기간 뒤 절반에 비교 기준보다 더 불어난 정도",
     "large_caps_only.excess_cagr": "거래가 활발한 절반의 종목만 썼을 때의 연 초과 성과",
     "top_names_removed.excess_cagr": "가장 많이 번 5종목을 뺐을 때의 연 초과 성과",
     "top_names_removed.removed": "뺀 종목 수",

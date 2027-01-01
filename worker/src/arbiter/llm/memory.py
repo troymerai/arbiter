@@ -1,9 +1,13 @@
-"""Windows 메모리 재기와 정리. 모델 파일은 메모리에 비춰 읽으므로, 켠 직후에는 이미 GPU로 옮긴 부분까지 RAM을 차지한다."""
+"""메모리 재기와 정리. 정리는 Windows에서만 한다.
+
+모델 파일은 메모리에 비춰 읽으므로, 켠 직후에는 이미 GPU로 옮긴 부분까지 RAM을 차지한다.
+"""
 
 from __future__ import annotations
 
 import ctypes
 import sys
+from pathlib import Path
 
 ACCESS = 0x0400 | 0x0100  # 정보 읽기와 작업 집합 조정
 
@@ -15,6 +19,9 @@ class _Status(ctypes.Structure):
 
 def available_mib() -> int:
     """다른 프로그램이 바로 쓸 수 있는 RAM."""
+    if sys.platform != "win32":
+        line = next(x for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemAvailable"))
+        return int(line.split()[1]) >> 10
     status = _Status()
     status.length = ctypes.sizeof(status)
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))

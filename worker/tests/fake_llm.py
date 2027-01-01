@@ -18,7 +18,7 @@ GOOD = {
         {"rebuttal_id": "b2", "status": "open", "finding": "아직 알 수 없다"}],
         "new_rebuttals": [], "request_checks": ["delisting_zero", "peek_2026"]},
     "verdict": {"headline": "판정 이유를 관문으로 설명한다", "reasons": ["비용을 빼면 연 {{confirm.base.excess_cagr}} 차이였다"],
-                "strongest_rebuttal": "한 장세에 기댄다는 반박", "flip_conditions": ["자료가 더 쌓인다"]},
+                "strongest_rebuttal": "한 장세에 기댄다는 반박"},
 }
 
 
