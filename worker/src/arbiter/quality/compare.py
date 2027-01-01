@@ -47,22 +47,25 @@ def sheet() -> int:
     return 0
 
 
-def judge(human: Path | None) -> int:
-    """사람 채점 40건과 견주어, 충분히 맞으면 나머지까지 채점한다."""
+def judge(human: Path | None, by: str = "사람") -> int:
+    """직접 채점한 40건과 견주어, 충분히 맞으면 나머지까지 채점한다. by는 직접 채점한 쪽이다."""
     chosen = json.loads((FOLDER / "cases.json").read_text(encoding="utf-8"))
     marks = FOLDER / "judge.jsonl"
+    ai = grading.graded(marks)
+    if any(c["case"] not in ai for c in chosen):
+        with grading.judge_server() as client:
+            ai = grading.grade(client, chosen, marks)
+    if human is None:
+        print("AI 채점 40건을 마쳤습니다. 직접 채점한 파일을 --human으로 주면 견줍니다")
+        return 0
+    got = {"graded_by": by} | grading.agreement(grading.human_marks(human.read_text(encoding="utf-8"), chosen), ai)
+    (FOLDER / "agreement.json").write_text(json.dumps(got, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(json.dumps(got, ensure_ascii=False))
+    if not got["usable"]:
+        print("직접 채점한 것과 충분히 맞지 않아 AI 채점을 쓰지 않습니다")
+        return 1
+    rest = grading.cases(structures.done_rows(ANSWERS), SET)
     with grading.judge_server() as client:
-        ai = grading.grade(client, chosen, marks)
-        if human is None:
-            print("AI 채점 40건을 마쳤습니다. 사람 채점 파일을 --human으로 주면 견줍니다")
-            return 0
-        got = grading.agreement(grading.human_marks(human.read_text(encoding="utf-8"), chosen), ai)
-        (FOLDER / "agreement.json").write_text(json.dumps(got, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(json.dumps(got, ensure_ascii=False))
-        if not got["usable"]:
-            print("사람과 충분히 맞지 않아 AI 채점을 쓰지 않습니다")
-            return 1
-        rest = grading.cases(structures.done_rows(ANSWERS), SET)
         ai = grading.grade(client, rest, marks)
     right = sum(ai[c["case"]] == "맞음" for c in rest)
     print(f"지적 {len(rest)}건 가운데 설명까지 맞은 것 {right}건")

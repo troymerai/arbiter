@@ -7,5 +7,6 @@ wsl: tracer                # 모델이 들어 있는 WSL. Tracer의 파일은 �
 weights: google/gemma-4-12B-it-qat-w4a16-ct
 context: 8192
 free_vram_mib: 14800
-# 사람 채점과 이만큼 맞아야 AI 채점을 쓴다. 채점을 시작하기 전에 정했다
+# 직접 채점한 40건과 이만큼 맞아야 AI 채점을 쓴다. 채점을 시작하기 전에 정했다.
+# 2027-01-01 결과: 일치율 62.5%, 카파 0.09라서 쓰지 않는다
 needs: {agreement: 0.85, kappa: 0.6, cases: 40}

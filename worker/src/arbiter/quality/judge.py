@@ -1,6 +1,7 @@
-"""설명까지 맞았는지 채점한다. 사람이 먼저 40건을 채점하고, AI 채점관이 사람과 충분히 맞을 때만 나머지를 맡긴다.
+"""설명까지 맞았는지 채점한다. 먼저 40건을 직접 채점하고, AI 채점관이 그것과 충분히 맞을 때만 나머지를 맡긴다.
 
 코드 채점은 결함의 유형만 본다. 유형은 맞혔는데 까닭을 틀리게 적은 답을 가려내려고 이 채점을 따로 둔다.
+직접 채점은 사람이 하기로 했으나 실제로는 Claude가 했다. 누가 했는지는 agreement.json에 남긴다.
 """
 
 from __future__ import annotations
@@ -148,12 +149,15 @@ def judge_server(wait: float = 600):
             proc.wait(60)
 
 
+def graded(path: Path) -> dict[str, str]:
+    """AI 채점관이 지금까지 채점한 것."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    return {r["case"]: r["label"] for r in map(json.loads, lines)}
+
+
 def grade(client, chosen: list[dict], path: Path) -> dict[str, str]:
     """AI 채점. 한 건씩 파일에 남기고, 이미 채점한 것은 건너뛴다."""
-    cfg = load_config("judge.yaml")
-    have = {}
-    if path.exists():
-        have = {r["case"]: r["label"] for r in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
+    cfg, have = load_config("judge.yaml"), graded(path)
     for c in chosen:
         if c["case"] in have:
             continue

@@ -39,7 +39,9 @@
 맞힌 비율의 차이는 어느 둘을 견줘도 95% 구간이 0을 품는다. 결과를 가리거나 에이전트를 나누면 더 정확하다고 말할 수 없다. 자세한 것은 `docs/decisions.md`에 있다.
 
 점수에 넣지 않는 실제 실수 3쌍은 1차 반박이 결함 3개를 모두 찾았고 헛경보는 없었다.
-AI 채점관도 답 40건을 채점해 두었다. 사람이 같은 40건을 채점하기 전에는 그 결과를 쓰지 않는다.
+
+설명까지 맞았는지는 답 40건을 뽑아 따로 보았다. **사람이 아니라 Claude가 채점했다.** 유형이 정답과 같은 답 20건은 19건이, 다른 답 20건은 6건이 설명까지 맞았다.
+AI 채점관(Gemma 4 12B)은 이 채점과 62.5%만 같아서(카파 0.09, 기준은 85%와 0.6) 쓰지 않는다. 틀린 지적을 맞다고 넘기는 일이 많았다.
 
 ## 돌리는 법 (worker 폴더에서)
 ```
@@ -48,7 +50,7 @@ uv run arbiter-quality interpret   # 말로 적은 전략 40개
 uv run arbiter-quality practice    # 연습 12쌍
 uv run arbiter-quality structures --minutes 60   # 세 구조 비교. 모두 풀려면 11시간쯤 걸린다. 다시 돌리면 이어서 푼다
 uv run arbiter-quality score       # 지금까지 푼 답의 점수표
-uv run arbiter-quality sheet       # 사람이 채점할 40건의 채점지
-uv run arbiter-quality judge --human 내려받은파일.json   # AI 채점관이 사람과 맞는지 보고, 맞으면 나머지를 채점한다
+uv run arbiter-quality sheet       # 직접 채점할 40건의 채점지
+uv run arbiter-quality judge --human 내려받은파일.json --by 사람   # AI 채점관이 직접 채점한 것과 맞는지 보고, 맞으면 나머지를 채점한다
 ```
 시험 60쌍의 점수는 세 구조 비교 안에서 함께 나온다. 결과는 `D:\arbiter-data\quality`에 남는다.
