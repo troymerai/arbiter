@@ -5,7 +5,7 @@ ARBITER is a web service that takes an investment strategy written in plain Kore
 [한국어](README.md)
 
 <a href="docs/images/strategy.png"><img src="docs/images/strategy.png" width="49%" alt="A moving average strategy written in plain Korean, turned into a rule with universe, entry and exit conditions, and a question asking whether the rule is right"></a>
-<a href="docs/images/report.png"><img src="docs/images/report.png" width="49%" alt="A verdict report that puts 12-1 momentum on hold because it loses to the benchmark without its five best stocks, with a chart of cumulative returns"></a>
+<a href="docs/images/report.png"><img src="docs/images/report.png" width="49%" alt="A verdict report that puts 12-1 momentum on hold, with a one-line reason, six figures, a chart of cumulative returns, the gates and the rule"></a>
 
 <sub>Left: the service shows the rule it understood and asks for confirmation. Right: a verdict report. The strategy on the left was written for this demo. The interface is in Korean.</sub>
 
