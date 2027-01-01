@@ -17,7 +17,7 @@ This is a graduation project, not investment advice. Past results do not guarant
 - **A critic that has not seen the results.** The first critic lists weaknesses before it sees the backtest, so the record shows that no objection was made up afterwards.
 - **Eight gates.** Code checks returns after costs, the chance that the result is not luck, nearby parameter settings and more. The bar rises each time a similar strategy is tried, and renaming a strategy does not reset the count.
 - **A ledger nobody can erase.** Rejected results stay. Prices from 2026 are locked away and opened once per strategy, at the final verdict.
-- **Market status.** The first page after login shows the KOSPI regime (rising or falling, calm or volatile), a fear and greed score, returns and investor flows by index, sector and ETF, and how each strategy did in each regime. It gives no trading signals, and the 2026 prices behind it never reach strategy tests.
+- **Market status.** The first page after login shows the KOSPI regime (rising or falling, calm or volatile), a fear and greed score, the US VIX and Financial Stress Index, a sector heatmap, returns and investor flows by index, sector and ETF, and how each strategy did in each regime. It gives no trading signals, and the 2026 prices behind it never reach strategy tests.
 - **Paper portfolio and explorer.** Strategies that pass are tracked together and reviewed every quarter. Rules proposed by the explorer agent go through the same steps.
 - **Telegram alerts.** Members can sign up for personal messages when the market regime changes or their strategy's verdict is ready. They choose what to receive and can stop at any time.
 
@@ -37,7 +37,7 @@ The next picture is the plan for letting invited people in from outside by movin
 - **Web**: Java 25, Spring Boot 4.2, Thymeleaf
 - **Storage**: PostgreSQL 18, Parquet
 - **Model**: Qwen4-35B-A3B on llama.cpp, with calls traced in Phoenix
-- **Data**: prices from data.go.kr, interest rates from the Bank of Korea, financial statements from OpenDART, investor flows from Korea Investment & Securities
+- **Data**: prices from data.go.kr, interest rates from the Bank of Korea, financial statements from OpenDART, investor flows from Korea Investment & Securities, the VIX from Cboe, and the Financial Stress Index from the US Office of Financial Research
 
 ## Accuracy
 

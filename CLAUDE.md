@@ -13,7 +13,7 @@
 - `engine`은 LLM을 모른다. 숫자와 판정은 코드가 정하고 에이전트는 설명만 한다.
 - 에이전트가 볼 수 있는 것은 `agents/graph.py`의 View로만 늘린다. 1차 반박에 백테스트 결과를 넣지 않는다.
 - 봉인 구간(2026년)은 `market/store.py`의 판결 단계 함수로만 연다. `clean`에는 그 기간이 없다.
-- 시장 상태 탭(`market_now`)만 2026년 시장 자료를 읽는다. `engine`, `agents`, `jobs`, `quality`에서 이 폴더를 부르지 않는다. 투자자별 수급은 밖에 공개하는 서버에서 끈다.
+- 시장 상태 탭(`market_now`)만 2026년 시장 자료를 읽는다. `engine`, `agents`, `jobs`, `quality`에서 이 폴더를 부르지 않는다. 투자자별 수급과 VIX는 밖에 공개하는 서버에서 끈다. VIX는 어디에도 저장하지 않는다.
 - 관문을 바꾸려면 `gates.v2.yaml`을 새로 만든다. v1은 고치지 않는다. 프롬프트도 첫 커밋 뒤에는 새 판 파일을 만든다.
 - 형식은 `worker/src/arbiter/contracts.py`에서만 고치고 `contracts/schemas`를 다시 만든다. Java도 같은 파일을 읽는다.
 - 회원에게 가는 텔레그램 글은 `subscribers.py`에서만 만든다. 수급, 종목 이름, 매수·매도를 권하는 말을 넣지 않고, 남의 전략 이름을 보내지 않는다.

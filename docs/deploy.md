@@ -47,6 +47,8 @@ tailscale funnel 8710
 - [ ] 서버의 방화벽이 22번 말고 모두 닫혀 있다. 5432번과 8710번은 서버 안(127.0.0.1)에만 열려 있다
 - [ ] 백업 하나를 빈 DB에 되살려 본다
 - [ ] 시장 화면에 외국인, 기관, 개인 수급이 보이지 않는다. 한국투자증권 약관(고객) 제5조 3항이 받은 시세를 제3자에게 주지 못하게 하기 때문이다. `ops/server/compose.yaml`의 `ARBITER_MARKET_FLOWS: "false"`가 끈다. 집 PC를 그대로 밖에 열 때는 `web/src/main/resources/application.yaml`의 `market-flows`를 `false`로 바꾼다
+- [ ] 시장 화면에 VIX가 보이지 않는다. Cboe의 약관이 허락 없이 남에게 보이는 것을 막기 때문이다. `ops/server/compose.yaml`의 `ARBITER_VIX_URL: ""`가 끄고, 집 PC를 그대로 열 때는 `application.yaml`의 `vix-url`을 비운다. 계속 보이고 싶으면 출처를 적는 조건으로 쓸 수 있는 FRED의 VIXCLS로 바꾼다(무료 인증키가 필요하고, 저장은 금지다)
+- [ ] 히트맵의 업종 이름은 한국투자증권에서 받은 것이다. 남에게 보여도 되는지 물어보거나, 거래소의 업종 분류를 정식으로 받아 바꾼다
 - [ ] 텔레그램을 묻는 작업 서버는 집 PC 한 대만 켠다. 같은 봇에게 두 곳이 물으면 텔레그램이 거절한다(HTTP 409)
 
 ## 백업과 되살리기
