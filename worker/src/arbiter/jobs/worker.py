@@ -20,13 +20,12 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from arbiter.agents.graph import VERDICT_KO
 from arbiter.beats import beat
 from arbiter.contracts import StrategySpec, VerdictReport
 from arbiter.family import with_family
 from arbiter.jobs.report_page import make_page
-from arbiter.notify import notify
 from arbiter.settings import load_config, pg_dsn, redact
+from arbiter.subscribers import VERDICT, Done, failed_text, listen_in_background, tell_done, verdict_text
 
 BEAT_SECONDS = 60
 STALE_MINUTES = 5
@@ -47,7 +46,8 @@ WHERE id = (SELECT id FROM verify_queue
 RETURNING id, strategy_id, attempts"""
 GIVE_UP = f"""
 UPDATE verify_queue SET status = 'failed', finished_at = now(), error = '작업 서버가 {MAX_ATTEMPTS}번 멈췄습니다'
-WHERE status = 'running' AND attempts >= {MAX_ATTEMPTS} AND heartbeat_at < now() - interval '{STALE_MINUTES} minutes'"""
+WHERE status = 'running' AND attempts >= {MAX_ATTEMPTS} AND heartbeat_at < now() - interval '{STALE_MINUTES} minutes'
+RETURNING id, strategy_id"""
 
 
 class Queue:
@@ -63,8 +63,17 @@ class Queue:
             self.last_beat = time.monotonic()
             beat("worker", note, conn=conn or self.conn)
 
+    def give_up(self) -> list[tuple[int, int]]:
+        """작업 서버가 꺼지기를 거듭한 일감을 실패로 닫고 일감과 전략의 번호를 돌려준다."""
+        return self.conn.execute(GIVE_UP).fetchall()
+
+    def name(self, strategy: int) -> str:
+        return self.conn.execute("SELECT name FROM strategies WHERE id = %s", (strategy,)).fetchone()[0]
+
+    def stopped(self, job: int, strategy: int, why: str) -> Done:
+        return Done(job, strategy, f"검증 {job}번{why}", failed_text(self.name(strategy)), failed=True)
+
     def claim(self) -> tuple[int, int, dict, int] | None:
-        self.conn.execute(GIVE_UP)
         row = self.conn.execute(CLAIM, {"worker": self.worker}).fetchone()
         if row is None:
             return None
@@ -150,8 +159,10 @@ class Queue:
 
 
 def work_once(queue: Queue, verify: Callable[[StrategySpec, str, Callable[[str], None]], dict],
-              tell: Callable[[str], object] = lambda text: None) -> str | None:
-    """일감 하나를 처리한다. 없으면 None, 있으면 결과 상태. 알림에는 번호와 판정만 적고 전략 내용은 적지 않는다."""
+              tell: Callable[[Done], object] = lambda done: None) -> str | None:
+    """일감 하나를 처리한다. 없으면 None, 있으면 결과 상태."""
+    for job, strategy in queue.give_up():
+        tell(queue.stopped(job, strategy, f"을 멈췄습니다. 작업 서버가 {MAX_ATTEMPTS}번 꺼졌습니다."))
     got = queue.claim()
     if got is None:
         return None
@@ -162,7 +173,7 @@ def work_once(queue: Queue, verify: Callable[[StrategySpec, str, Callable[[str],
     except ValidationError as exc:  # 다시 해도 같으니 바로 끝낸다
         first = exc.errors()[0]
         queue.fail(job, f"명세가 맞지 않습니다: {'.'.join(map(str, first['loc']))} {first['msg']}", True)
-        tell(f"검증 {job}번을 멈췄습니다. 명세가 형식에 맞지 않습니다.")
+        tell(queue.stopped(job, strategy, "을 멈췄습니다. 명세가 형식에 맞지 않습니다."))
         return "failed"
     try:
         if old := queue.earlier(spec):
@@ -176,10 +187,11 @@ def work_once(queue: Queue, verify: Callable[[StrategySpec, str, Callable[[str],
         final = attempts >= MAX_ATTEMPTS
         queue.fail(job, f"{type(exc).__name__}: {exc}", final)
         if final:
-            tell(f"검증 {job}번이 {MAX_ATTEMPTS}번 실패해 멈췄습니다 ({type(exc).__name__}).")
+            tell(queue.stopped(job, strategy, f"이 {MAX_ATTEMPTS}번 실패해 멈췄습니다 ({type(exc).__name__})."))
         return "failed" if final else "retry"
     minutes = max(round((time.monotonic() - begin) / 60), 1)
-    tell(f"검증 {job}번이 끝났습니다. 판정은 {VERDICT_KO[report['verdict']]}, 걸린 시간은 {minutes}분입니다.")
+    short = f"검증 {job}번이 끝났습니다. 판정은 {VERDICT[report['verdict']]}, 걸린 시간은 {minutes}분입니다."
+    tell(Done(job, strategy, short, verdict_text(queue.name(strategy), report["verdict"], report["headline"], minutes)))
     return "done"
 
 
@@ -192,7 +204,11 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
     from arbiter.llm.client import Trace
     from arbiter.llm.server import GpuBusy, running
 
-    queue = Queue()
+    queue, listening = Queue(), listen_in_background()
+
+    def tell(done: Done) -> None:
+        tell_done(queue.conn, done)
+
     print(f"대기열을 봅니다 ({queue.worker}). 멈추려면 Ctrl+C", flush=True)
     waiting = f"SELECT (SELECT count(*) FROM verify_queue WHERE {WAITING}) + (SELECT count(*) FROM drafts WHERE {WAITING})"
     try:
@@ -215,7 +231,7 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
 
                     while time.monotonic() - last < stay_seconds:
                         queue.alive("대기 중")
-                        state = draft_once(queue, make) or work_once(queue, verify, notify)
+                        state = draft_once(queue, make) or work_once(queue, verify, tell)
                         if state:
                             print(json.dumps({"state": state}, ensure_ascii=False), flush=True)
                             last = time.monotonic()
@@ -228,4 +244,5 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
     except KeyboardInterrupt:
         return 0
     finally:
+        listening.set()
         queue.close()

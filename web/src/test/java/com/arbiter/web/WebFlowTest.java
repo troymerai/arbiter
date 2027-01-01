@@ -12,6 +12,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.util.HtmlUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,6 +49,8 @@ class WebFlowTest {
     Invites invites;
     @Autowired
     Wording wording;
+    @Autowired
+    Pages pages;
     @Value("${spring.datasource.url}")
     String url;
     @Value("${spring.datasource.password}")
@@ -64,14 +68,14 @@ class WebFlowTest {
 
     private MockHttpSession login(String mail) throws Exception {
         return (MockHttpSession) mvc.perform(post("/login").with(csrf()).param("email", mail).param("password", "test-password-1"))
-                .andExpect(redirectedUrl("/")).andReturn().getRequest().getSession();
+                .andExpect(redirectedUrl("/market")).andReturn().getRequest().getSession();
     }
 
     private MockHttpSession member(String role) throws Exception {
         String mail = mail();
         join(invites.create(role, null), mail, null);
         MockHttpSession who = login(mail);
-        mvc.perform(post("/agree").with(csrf()).session(who).param("ok", "true")).andExpect(redirectedUrl("/"));
+        mvc.perform(post("/agree").with(csrf()).session(who).param("ok", "true")).andExpect(redirectedUrl("/market"));
         return who;
     }
 
@@ -85,7 +89,7 @@ class WebFlowTest {
 
     @Test
     void 로그인하지_않으면_로그인_화면으로_보낸다() throws Exception {
-        for (String path : new String[]{"/", "/ledger", "/invites", "/portfolio", "/portfolio/analysis", "/strategies", "/strategies/1", "/new"}) {
+        for (String path : new String[]{"/", "/market", "/telegram", "/ledger", "/invites", "/portfolio", "/portfolio/analysis", "/strategies", "/strategies/1", "/new"}) {
             mvc.perform(get(path)).andExpect(redirectedUrl("/login"));
         }
         mvc.perform(get("/login")).andExpect(status().isOk()).andExpect(content().string(containsString("초대 코드로 가입하기")));
@@ -149,14 +153,14 @@ class WebFlowTest {
         String mail = mail();
         join(invites.create("MEMBER", null), mail, null);
         MockHttpSession who = login(mail);
-        for (String path : new String[]{"/", "/portfolio", "/strategies", "/new", "/ledger"}) {
+        for (String path : new String[]{"/", "/market", "/portfolio", "/strategies", "/new", "/ledger", "/telegram"}) {
             mvc.perform(get(path).session(who)).andExpect(redirectedUrl("/agree"));
         }
         mvc.perform(post("/strategies").with(csrf()).session(who).param("spec", example("momentum")))
                 .andExpect(redirectedUrl("/agree"));
         mvc.perform(get("/agree").session(who)).andExpect(content().string(containsString("투자 자문이 아니며")));
         mvc.perform(post("/agree").with(csrf()).session(who)).andExpect(redirectedUrl("/agree?need"));
-        mvc.perform(post("/agree").with(csrf()).session(who).param("ok", "true")).andExpect(redirectedUrl("/"));
+        mvc.perform(post("/agree").with(csrf()).session(who).param("ok", "true")).andExpect(redirectedUrl("/market"));
         mvc.perform(get("/").session(who)).andExpect(status().isOk());
         assertThat(db.sql("SELECT agreed_at IS NOT NULL FROM members WHERE email = ?").param(mail).query(Boolean.class).single())
                 .isTrue();
@@ -454,6 +458,75 @@ class WebFlowTest {
         }
         assertThat(html).contains(page.path("note").asString(), page.path("holdings").get(0).path("text").asString(),
                 page.path("tracked").get(0).path("text").asString(), "data-names=");
+    }
+
+    @Test
+    void 시장_화면은_작업_서버의_글자를_그대로_보여_주고_수급은_끌_수_있다() throws Exception {
+        JsonNode page = fake("market-page");
+        JsonNode flows = fake("market-flows");
+        String add = """
+                INSERT INTO market_pages (as_of, page, flows) VALUES ('2999-12-31', ?::jsonb, ?::jsonb)
+                ON CONFLICT (as_of) DO UPDATE SET page = excluded.page, flows = excluded.flows""";
+        as("arbiter_worker").sql(add).params(page.toString(), flows.toString()).update();
+        MockHttpSession one = member("MEMBER");
+        String html = market(one);
+        for (String key : List.of("changes", "state_reasons", "indexes", "breadth", "etfs")) {
+            for (JsonNode row : page.path(key)) {
+                for (JsonNode cell : row.isArray() ? row : List.of(row)) {
+                    assertThat(html).contains(cell.asString().matches("E\\d+") ? "" : cell.asString());  // 종목코드는 보이지 않는다
+                }
+            }
+        }
+        for (JsonNode table : page.path("sectors")) {
+            for (JsonNode row : table.path("rows")) {
+                assertThat(html).contains(row.get(0).asString(), row.get(4).asString(),
+                        flows.path("sectors").path(table.path("market").asString()).path(row.get(0).asString()).get(3).asString());
+            }
+        }
+        for (JsonNode row : flows.path("etf_ranks")) {
+            assertThat(html).contains(row.path("text").asString(), row.path("mark").asString());
+        }
+        assertThat(html).contains(page.path("state").asString(), page.path("mood_method").asString(), flows.path("trend_note").asString(),
+                page.path("strategies").get(0).path("name").asString(), "data-range=\"[0,100]\"");
+
+        var hidden = new MarketController(db, pages, false);  // 밖에 공개하는 서버에서는 수급을 읽지도 않는다
+        var model = new ExtendedModelMap();
+        assertThat(hidden.market(model)).isEqualTo("market");
+        assertThat(model).containsKey("page").doesNotContainKey("flows");
+        as("arbiter_worker").sql(add).params(page.toString(), null).update();
+        assertThat(market(one)).contains(page.path("state").asString()).doesNotContain("외국인", "순매수", "수급 흐름");
+    }
+
+    @Test
+    void 텔레그램은_일회용_코드로_잇고_대화방_번호는_웹이_읽을_수_없다() throws Exception {
+        JdbcClient worker = as("arbiter_worker");
+        worker.sql("INSERT INTO telegram_bot (username) VALUES ('test_bot') ON CONFLICT (one) DO UPDATE SET username = excluded.username").update();
+        MockHttpSession one = member("MEMBER");
+        mvc.perform(get("/telegram").session(one)).andExpect(content().string(containsString("연결하기"))).andExpect(content().string(not(containsString("t.me"))));
+        mvc.perform(post("/telegram/code").session(one)).andExpect(status().isForbidden());  // CSRF 표가 없으면 거절
+        mvc.perform(post("/telegram/code").with(csrf()).session(one)).andExpect(redirectedUrl("/telegram"));
+        String html = mvc.perform(get("/telegram").session(one)).andReturn().getResponse().getContentAsString();
+        var link = Pattern.compile("https://t\\.me/test_bot\\?start=([A-Za-z0-9_-]{24})\"").matcher(html);
+        assertThat(link.find()).isTrue();
+        assertThat(html).contains("refresh.js");
+        String hash = Invites.hash(link.group(1));
+        assertThat(db.sql("SELECT count(*) FROM telegram_links WHERE code_hash = ?").param(link.group(1)).query(Long.class).single()).isZero();
+        assertThat(db.sql("SELECT count(*) FROM telegram_links WHERE code_hash = ?").param(hash).query(Long.class).single()).isOne();
+        mvc.perform(get("/telegram").session(member("MEMBER"))).andExpect(content().string(not(containsString("t.me"))));
+
+        assertThat(worker.sql("UPDATE telegram_links SET chat_id = 7, linked_at = now(), code_hash = NULL WHERE code_hash = ?").param(hash).update()).isOne();
+        mvc.perform(get("/telegram").session(one)).andExpect(content().string(containsString("연결됨"))).andExpect(content().string(not(containsString("t.me"))));
+        mvc.perform(post("/telegram").with(csrf()).session(one).param("market", "daily")).andExpect(redirectedUrl("/telegram?saved"));
+        mvc.perform(post("/telegram").with(csrf()).session(one).param("market", "buy").param("verdicts", "true"));  // 없는 종류는 저장하지 않는다
+        assertThat(worker.sql("SELECT market || verdicts FROM telegram_links WHERE chat_id = 7").query(String.class).single()).isEqualTo("dailyfalse");
+        assertThatThrownBy(() -> db.sql("SELECT chat_id FROM telegram_links").query(Long.class).list()).hasMessageContaining("permission denied");
+        mvc.perform(post("/telegram/off").with(csrf()).session(one)).andExpect(redirectedUrl("/telegram?off"));
+        assertThat(worker.sql("SELECT count(*) FROM telegram_links WHERE chat_id = 7").query(Long.class).single()).isZero();
+    }
+
+    private String market(MockHttpSession who) throws Exception {
+        return HtmlUtils.htmlUnescape(mvc.perform(get("/market").session(who)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
     }
 
     @Test

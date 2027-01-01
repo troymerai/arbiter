@@ -70,7 +70,7 @@ def test_job_goes_from_queue_to_both_ledgers(web, owner, random_market, tmp_path
         run = f"test-{uuid.uuid4().hex}"
         told = []
         assert worker.work_once(queue, lambda s, _, stage: verify(s, run, stage), told.append) == "done"
-        assert len(told) == 1 and f"검증 {job}번이 끝났습니다" in told[0] and family not in told[0]
+        assert len(told) == 1 and f"검증 {job}번이 끝났습니다" in told[0].short and family not in told[0].short
         assert worker.work_once(queue, verify) is None
     assert state(web, job)[0] == "done"
     row = web.execute("SELECT family, verdict, draft, report ->> 'headline', rule_hash FROM verdict_ledger "
@@ -112,6 +112,15 @@ def test_silent_worker_loses_the_job_and_cannot_finish_it(web, owner):
     assert state(web, job)[0] == "running"
 
 
+def test_a_job_whose_worker_keeps_dying_is_closed_and_told(web, owner):
+    job, told = submit(web, example("queue_test")), []
+    owner.execute("UPDATE verify_queue SET status = 'running', attempts = 3, heartbeat_at = now() - interval '6 minutes' "
+                  "WHERE id = %s", (job,))
+    queue = worker.Queue(DSN, "w")
+    assert worker.work_once(queue, None, told.append) is None and worker.work_once(queue, None, told.append) is None
+    assert [x.short for x in told] == [f"검증 {job}번을 멈췄습니다. 작업 서버가 3번 꺼졌습니다."] and told[0].failed and state(web, job)[0] == "failed"
+
+
 def test_bad_spec_fails_at_once_and_errors_stop_after_three_tries(web, owner):
     queue = worker.Queue(DSN, "w")
     bad = submit(web, {"spec_version": "1"})
@@ -123,7 +132,7 @@ def test_bad_spec_fails_at_once_and_errors_stop_after_three_tries(web, owner):
 
     told = []
     assert [worker.work_once(queue, broken, told.append) for _ in range(4)] == ["retry", "retry", "failed", None]
-    assert len(told) == 1 and "3번 실패해 멈췄습니다 (OSError)" in told[0]  # 다시 해 볼 때는 알리지 않는다
+    assert len(told) == 1 and "3번 실패해 멈췄습니다 (OSError)" in told[0].short  # 다시 해 볼 때는 알리지 않는다
     assert state(web, job)[:2] == ("failed", 3) and "자료 파일이 없다" in state(web, job)[2]
 
 

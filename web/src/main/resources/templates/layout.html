@@ -10,8 +10,9 @@
 </head>
 <body>
 <header><div class="w">
-  <a class="logo" th:href="@{/portfolio}">ARBITER <small>클로즈드 베타</small></a>
+  <a class="logo" th:href="@{/market}">ARBITER <small>클로즈드 베타</small></a>
   <nav aria-label="주 메뉴" sec:authorize="isAuthenticated()">
+    <a th:href="@{/market}" th:attr="aria-current=${tab == 'market' ? 'page' : null}"><svg th:replace="~{icons :: nav('M3 12h4l3-7 4 14 3-7h4')}"></svg>시장</a>
     <a th:href="@{/portfolio}" th:attr="aria-current=${tab == 'portfolio' ? 'page' : null}"><svg th:replace="~{icons :: nav('M4 19V11M10 19V5M16 19v-6M21 19H3')}"></svg>포트폴리오</a>
     <a th:href="@{/strategies}" th:attr="aria-current=${tab == 'strategies' ? 'page' : null}"><svg th:replace="~{icons :: nav('M4 6h16M4 12h16M4 18h10')}"></svg>전략</a>
     <a th:href="@{/}" th:attr="aria-current=${tab == 'mine' ? 'page' : null}"><svg th:replace="~{icons :: nav('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 20c1-4 4-5 8-5s7 1 8 5')}"></svg>내 전략</a>
@@ -32,6 +33,7 @@
       <summary aria-label="더보기"><svg th:replace="~{icons :: nav('M4.5 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M11.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M17.9 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0')}"></svg></summary>
       <div class="pop slim">
         <a th:href="@{/ledger}">검증 기록</a>
+        <a th:href="@{/telegram}">텔레그램 알림</a>
         <a sec:authorize="hasRole('TEAM')" th:href="@{/invites}">초대 코드 발급</a>
         <a sec:authorize="hasRole('TEAM')" th:href="@{/ops}">운영 현황</a>
         <form th:action="@{/logout}" method="post"><button>로그아웃</button></form>
