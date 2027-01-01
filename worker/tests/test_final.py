@@ -88,7 +88,7 @@ def test_final_report_leaves_the_draft_file_alone(made, tmp_path):
     before = draft.read_bytes()
     page = finalize_file(draft, **places(made, tmp_path))
     assert draft.read_bytes() == before and page.name == "vr-f1-final.html"
-    assert "봉인 구간(2026년)까지 봄" in page.read_text(encoding="utf-8")
+    assert "봉인 구간(2026년)까지 봤다" in page.read_text(encoding="utf-8")
 
 
 def test_command_does_not_open_the_seal_without_a_typed_answer(made, tmp_path, monkeypatch, capsys):

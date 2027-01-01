@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 import uuid
 
 import psycopg
@@ -39,7 +40,9 @@ def owner():
 
 
 def example(family: str) -> dict:
+    """부를 때마다 결과는 같고 지문만 다른 규칙을 만든다. 앞 시험의 판결을 다시 쓰지 않게 하려는 것이다."""
     raw = json.loads((REPO / "contracts/examples/strategy-spec.momentum.json").read_text(encoding="utf-8"))
+    raw["rule"]["filters"] = [{"left": {"kind": "close"}, "op": ">", "right": random.random()}]
     return raw | {"family": family}
 
 
@@ -58,19 +61,39 @@ def state(web, job: int) -> tuple:
 def test_job_goes_from_queue_to_both_ledgers(web, owner, random_market, tmp_path, monkeypatch):
     monkeypatch.setattr("arbiter.agents.graph.Trace", lambda run_id: __import__("arbiter.llm.client").llm.client.Trace(
         run_id, tmp_path))
-    family = f"t{uuid.uuid4().hex[:8]}"
-    job = submit(web, example(family))
+    family = f"t{uuid.uuid4().hex[:8]}"  # 낸 사람이 적은 계열 이름은 쓰지 않는다
+    raw = example(family)
+    job = submit(web, raw)
     queue = worker.Queue(DSN, "w1")
     with pg_checkpointer(DSN) as saver, TrialLedger(DSN) as ledger:
         verify = Verifier(FakeLLM(), ledger, saver, load=lambda _: random_market)
         run = f"test-{uuid.uuid4().hex}"
-        assert worker.work_once(queue, lambda s, _: verify(s, run)) == "done"
+        told = []
+        assert worker.work_once(queue, lambda s, _, stage: verify(s, run, stage), told.append) == "done"
+        assert len(told) == 1 and f"검증 {job}번이 끝났습니다" in told[0] and family not in told[0]
         assert worker.work_once(queue, verify) is None
     assert state(web, job)[0] == "done"
-    row = web.execute("SELECT family, verdict, draft, report ->> 'headline' FROM verdict_ledger WHERE queue_id = %s",
-                      (job,)).fetchone()
-    assert row[0] == family and row[2] is True and row[3]
-    assert web.execute("SELECT count(*) FROM trial_ledger WHERE family = %s", (family,)).fetchone()[0] == 1
+    row = web.execute("SELECT family, verdict, draft, report ->> 'headline', rule_hash FROM verdict_ledger "
+                      "WHERE queue_id = %s", (job,)).fetchone()
+    assert row[0] == "momentum" and row[2] is True and row[3]
+    page, stage = web.execute("SELECT l.page, q.stage FROM verdict_ledger l JOIN verify_queue q ON q.id = l.queue_id "
+                              "WHERE q.id = %s", (job,)).fetchone()
+    assert page["headline"] == row[3] and page["equity"] and stage == "보고서를 쓰는 중"
+    assert web.execute("SELECT count(*) FROM trial_ledger WHERE rule_hash = %s", (row[4],)).fetchone()[0] == 1
+
+    again = submit(web, raw | {"name": "이름만 바꾼 규칙", "original_text": "말도 바꿨다"})
+    assert worker.work_once(queue, None, told.append) == "done"  # 검증을 부르지 않고 앞의 판결을 쓴다
+    page, old, spec = web.execute("SELECT page, reused_from, report -> 'spec' FROM verdict_ledger WHERE queue_id = %s",
+                                  (again,)).fetchone()
+    assert old and page["headline"] == row[3] and page["name"] == "이름만 바꾼 규칙" and page["original_text"] == "말도 바꿨다"
+    assert "이미 검증해서" in page["facts"][-1] and spec["name"] == "이름만 바꾼 규칙"
+    assert web.execute("SELECT count(*) FROM trial_ledger WHERE rule_hash = %s", (row[4],)).fetchone()[0] == 1
+
+    looked = submit(web, raw | {"tuned_on_past_results": True})  # 과거를 보고 고쳤다고 하면 판정 기준이 달라진다
+    with pg_checkpointer(DSN) as saver, TrialLedger(DSN) as ledger:
+        verify = Verifier(FakeLLM(), ledger, saver, load=lambda _: random_market)
+        assert worker.work_once(queue, lambda s, _, stage: verify(s, f"{run}-2", stage), told.append) == "done"
+    assert web.execute("SELECT reused_from FROM verdict_ledger WHERE queue_id = %s", (looked,)).fetchone()[0] is None
 
 
 def test_two_workers_never_take_the_same_job(web, owner):
@@ -95,10 +118,12 @@ def test_bad_spec_fails_at_once_and_errors_stop_after_three_tries(web, owner):
     assert worker.work_once(queue, None) == "failed" and "명세가 맞지 않습니다" in state(web, bad)[2]
     job = submit(web, example("queue_test"))
 
-    def broken(spec, run_id):
+    def broken(spec, run_id, stage):
         raise OSError("자료 파일이 없다")
 
-    assert [worker.work_once(queue, broken) for _ in range(4)] == ["retry", "retry", "failed", None]
+    told = []
+    assert [worker.work_once(queue, broken, told.append) for _ in range(4)] == ["retry", "retry", "failed", None]
+    assert len(told) == 1 and "3번 실패해 멈췄습니다 (OSError)" in told[0]  # 다시 해 볼 때는 알리지 않는다
     assert state(web, job)[:2] == ("failed", 3) and "자료 파일이 없다" in state(web, job)[2]
 
 
@@ -137,11 +162,45 @@ def test_same_rule_counts_once_and_new_rules_add_up(web, random_market):
 
     family = f"t{uuid.uuid4().hex[:8]}"
     one = StrategySpec.model_validate(example(family))
-    raw = example(family)
-    raw["universe"]["count"] = 200
-    two = StrategySpec.model_validate(raw)
+    two = StrategySpec.model_validate(example(family))
     result = SegmentBacktester(random_market).evaluate(one, 1)
     with TrialLedger(DSN) as ledger:
         assert ledger.count_with(one, result.segment) == 1
         assert ledger.record(one, result.model_copy(update={"result_id": uuid.uuid4().hex}))
         assert ledger.count_with(one, result.segment) == 1 and ledger.count_with(two, result.segment) == 2
+
+
+def test_words_become_a_proposal_and_failures_stop(web, owner):
+    from arbiter.agents.rule_shapes import Interpretation
+    from arbiter.contracts import StrategySpec
+    from arbiter.jobs.drafts import draft_once
+    from arbiter.jobs.interpret import propose
+
+    def write(answers: str = "[]") -> int:
+        member = web.execute("INSERT INTO members (email, password_hash, display_name) VALUES (%s, 'x', '시험') RETURNING id",
+                             (f"{uuid.uuid4()}@example.test",)).fetchone()[0]
+        return web.execute("INSERT INTO drafts (owner_id, text, answers) VALUES (%s, '많이 오른 것을 산다', %s) RETURNING id",
+                           (member, answers)).fetchone()[0]
+
+    owner.execute("UPDATE drafts SET status = 'failed' WHERE status IN ('queued', 'running')")
+    rule = StrategySpec.model_validate(example("momentum")).rule
+    queue, seen = worker.Queue(DSN, "w"), []
+
+    def make(text, answers, run_id):
+        seen.append((text, answers))
+        with TrialLedger(DSN) as ledger:
+            return propose(Interpretation(name="모멘텀", rule=rule, questions=["며칠 동안인가?"]), text, answers, ledger)
+
+    first, second = write(), write('[{"question": "며칠 동안인가?", "answer": "250일"}]')
+    assert [draft_once(queue, make) for _ in range(3)] == ["ready", "ready", None]
+    a, b = (web.execute("SELECT proposal FROM drafts WHERE id = %s", (i,)).fetchone()[0] for i in (first, second))
+    assert a["questions"] == ["며칠 동안인가?"] and b["questions"] == [] and a["rule"] and a["trials"] >= 0
+    assert a["spec"]["family"] == "momentum" and a["rule_hash"] == b["rule_hash"] and "250일" in b["spec"]["original_text"]
+    assert seen[1][1][0]["answer"] == "250일"
+
+    def broken(text, answers, run_id):
+        raise OSError
+
+    lost = write()
+    assert [draft_once(queue, broken) for _ in range(4)] == ["queued", "queued", "failed", None]
+    assert web.execute("SELECT status, proposal FROM drafts WHERE id = %s", (lost,)).fetchone() == ("failed", None)

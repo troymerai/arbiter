@@ -22,11 +22,17 @@ class TrialLedger:
         self.conn.close()
 
     def count_with(self, spec: StrategySpec, segment: str) -> int:
-        """이 규칙까지 넣은 같은 계열의 시도 횟수."""
+        """이 규칙까지 넣은 같은 계열의 시도 횟수. 탐색 에이전트의 규칙은 계열이 달라도 탐색이 본 것을 모두 센다."""
+        others = " OR rule_hash IN (SELECT rule_hash FROM explore_log)" if spec.source == "explorer" else ""
         row = self.conn.execute(
-            "SELECT count(DISTINCT rule_hash) FROM trial_ledger WHERE family = %s AND segment = %s AND rule_hash <> %s",
-            (spec.family, segment, spec.rule_hash())).fetchone()
+            f"SELECT count(DISTINCT rule_hash) FROM trial_ledger WHERE (family = %s{others}) AND segment = %s "
+            "AND rule_hash <> %s", (spec.family, segment, spec.rule_hash())).fetchone()
         return row[0] + 1
+
+    def count_reviews(self, family: str) -> int:
+        """통과하지 못한 전략을 다시 심사한 횟수. 다시 볼 때마다 우연히 통과할 기회가 늘어난다."""
+        return self.conn.execute("SELECT count(*) FROM trial_ledger WHERE family = %s AND segment = 'review'",
+                                 (family,)).fetchone()[0]
 
     def record(self, spec: StrategySpec, result: BacktestResult) -> bool:
         done = self.conn.execute(

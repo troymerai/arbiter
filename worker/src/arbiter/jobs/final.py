@@ -9,8 +9,10 @@ from pathlib import Path
 from psycopg.types.json import Jsonb
 
 from arbiter.agents.backtester import SegmentBacktester
-from arbiter.contracts import BacktestResult, GateOutcome, GateResult, VerdictReport
+from arbiter.agents.flip import flip_conditions
+from arbiter.contracts import FUNDAMENTAL, INVESTOR, BacktestResult, GateOutcome, GateResult, VerdictReport
 from arbiter.engine.evaluate import decide
+from arbiter.jobs.report_page import make_page
 from arbiter.jobs.verify import kind_of, save
 from arbiter.market.clean import segment
 from arbiter.market.store import open_sealed
@@ -33,6 +35,10 @@ def check_allowed(report: VerdictReport, ledger: Path = SEAL_LEDGER, today: dt.d
         raise NotAllowed("기각된 전략은 봉인 구간을 봐도 판정이 바뀌지 않으므로 열지 않습니다")
     if report.spec.tuned_on_past_results:
         raise NotAllowed("과거 성과를 보며 고친 전략은 봉인 구간도 이미 본 것으로 칩니다")
+    if report.spec.factors() & FUNDAMENTAL:
+        raise NotAllowed("재무 값을 쓰는 전략은 2026년에 나온 공시를 받은 뒤에 열 수 있습니다")
+    if report.spec.factors() & (INVESTOR | {"sector_strength"}):
+        raise NotAllowed("수급이나 업종을 쓰는 전략은 2026년 수급을 받은 뒤에 열 수 있습니다")
     if (ledger / f"{report.spec.rule_hash()}.json").exists():
         raise NotAllowed("이 규칙은 이미 봉인 구간을 한 번 열었습니다")
     opened = [dt.datetime.fromisoformat(json.loads(p.read_text(encoding="utf-8"))["opened_at"]).date()
@@ -58,7 +64,7 @@ def finalize(report: VerdictReport, **folders) -> tuple[VerdictReport, BacktestR
     done = report.model_copy(update={
         "report_id": f"{report.report_id}-final", "draft": False, "verdict": verdict, "gates": gates,
         "headline": report.headline if verdict == report.verdict else f"기각한다. {line}",
-        "reasons": [line, *report.reasons],
+        "reasons": [line, *report.reasons], "flip_conditions": flip_conditions(verdict, gates, report.rebuttals),
         "result_ids": [*report.result_ids, result.result_id]})
     return VerdictReport.model_validate(done.model_dump()), result
 
@@ -74,8 +80,9 @@ def finalize_file(draft: Path, conn=None, out: Path | None = None, **folders) ->
     (folder / f"{done.report_id}.sealed.json").write_text(sealed.model_dump_json(indent=1), encoding="utf-8")
     if conn is not None:
         conn.execute(
-            "INSERT INTO verdict_ledger (queue_id, strategy_id, rule_hash, family, verdict, draft, report, result) "
-            "SELECT queue_id, strategy_id, rule_hash, family, %s, false, %s, %s FROM verdict_ledger "
+            "INSERT INTO verdict_ledger (queue_id, strategy_id, rule_hash, family, verdict, draft, report, result, page) "
+            "SELECT queue_id, strategy_id, rule_hash, family, %s, false, %s, %s, %s FROM verdict_ledger "
             "WHERE report ->> 'report_id' = %s AND draft ORDER BY id DESC LIMIT 1",
-            (done.verdict, Jsonb(data), Jsonb(sealed.model_dump(mode="json")), report.report_id))
+            (done.verdict, Jsonb(data), Jsonb(sealed.model_dump(mode="json")),
+             Jsonb(make_page(done, confirm, run["checks"]).model_dump(mode="json")), report.report_id))
     return page
