@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from arbiter.contracts import StrategySpec
+from arbiter.settings import redact
 
 
 def _final(draft: Path) -> int:
@@ -28,6 +29,23 @@ def _final(draft: Path) -> int:
     with TrialLedger() as ledger:
         print(finalize_file(draft, ledger.conn))
     return 0
+
+
+def _explore(ideas: int | None, hours: float) -> int:
+    """매주 혼자 도는 일이라, 멈추면 운영 현황과 텔레그램에 남긴다."""
+    from arbiter.beats import beat
+    from arbiter.jobs.explore import explore_forever
+    from arbiter.notify import notify
+
+    try:
+        print(json.dumps(explore_forever(ideas, hours), ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        said = f"{type(exc).__name__} {redact(str(exc))[:200]}"
+        print(f"문제: {said}", flush=True)
+        beat("explore", said, ok=False)
+        notify(f"탐색 에이전트가 멈췄습니다\n{said}")
+        return 1
 
 
 def main() -> int:
@@ -52,10 +70,7 @@ def main() -> int:
 
         return work_forever()
     if args.cmd == "explore":
-        from arbiter.jobs.explore import explore_forever
-
-        print(json.dumps(explore_forever(args.ideas, args.hours), ensure_ascii=False))
-        return 0
+        return _explore(args.ideas, args.hours)
     from arbiter.jobs.trials import TrialLedger
     from arbiter.jobs.verify import numbers_only, verify_specs
 

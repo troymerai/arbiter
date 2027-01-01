@@ -8,7 +8,7 @@
 <div class="w">
   <div class="sides"><section><h2>백그라운드 작업</h2><p class="sub" th:if="${#lists.isEmpty(beats)}">실행 기록이 없습니다.</p>
     <div class="scroll" th:unless="${#lists.isEmpty(beats)}"><table class="wide"><thead><tr><th>작업</th><th>상태</th><th>최근 실행</th><th>내용</th></tr></thead>
-      <tbody><tr th:each="b : ${beats}"><td th:text="${ {'worker': '검증 작업', 'collect': '시세 수집', 'explore': '탐색 에이전트', 'portfolio': '모의 포트폴리오', 'backup': '백업'}[b.name] ?: b.name}"></td>
+      <tbody><tr th:each="b : ${beats}"><td th:text="${ {'worker': '검증 작업', 'collect': '시세 수집', 'market': '시장 상태', 'explore': '탐색 에이전트', 'portfolio': '모의 포트폴리오', 'backup': '백업'}[b.name] ?: b.name}"></td>
         <td><span class="tag" th:classappend="${!b.ok ? 'bad' : b.late ? 'hold' : 'pass'}" th:text="${!b.ok ? '실패' : b.late ? '응답 없음' : '정상'}"></span></td>
         <td th:text="${#temporals.format(b.at, 'yyyy-MM-dd HH:mm')}"></td><td class="wrap" th:text="${b.note}"></td></tr></tbody></table></div></section>
   <section><h2>시세 수집</h2><p class="sub" th:if="${#lists.isEmpty(feeds)}">수집 기록이 없습니다.</p>

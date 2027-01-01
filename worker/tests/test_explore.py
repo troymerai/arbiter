@@ -154,3 +154,35 @@ def test_exploration_log_cannot_be_changed(explorer, owner):  # noqa: F811
             owner.execute(sql)
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             explorer.conn.execute(sql)
+
+
+@pytest.mark.db
+@pytest.mark.xdist_group("db")
+def test_exploration_stops_when_the_quarter_is_full(explorer, monkeypatch):
+    conn = explorer.conn
+    before, spec = explore.found_this_quarter(conn), explore.make_spec(Idea.model_validate(idea()))
+    add = ("INSERT INTO explore_log (run_id, name, reason, rule_hash, family, spec, outcome) "
+           "VALUES ('t', 't', 't', 'quarter', 'x', %s, 'candidate')")
+    with conn.transaction(force_rollback=True):
+        conn.execute(add, (spec.model_dump_json(),))
+        assert explore.found_this_quarter(conn) == before + 1
+    monkeypatch.setenv("ARBITER_DB", "arbiter_test")
+    monkeypatch.setattr(explore, "unreported", lambda conn: [])
+    monkeypatch.setattr(explore, "found_this_quarter", lambda conn: explorer.cfg["per_quarter"])
+    monkeypatch.setattr(explore, "beat", lambda *a, **k: True)
+    monkeypatch.setattr("arbiter.llm.server.running", lambda: pytest.fail("모델을 켜면 안 된다"))
+    assert explore.explore_forever(12) == {}
+
+
+def test_a_weekly_run_that_dies_is_told(monkeypatch):
+    from arbiter.jobs import cli
+
+    told, beats = [], []
+
+    def dies(ideas, hours):
+        raise RuntimeError("모델 서버가 꺼졌습니다")
+
+    monkeypatch.setattr(explore, "explore_forever", dies)
+    monkeypatch.setattr("arbiter.notify.notify", told.append)
+    monkeypatch.setattr("arbiter.beats.beat", lambda name, note, ok: beats.append((name, ok)))
+    assert cli._explore(None, 3) == 1 and "모델 서버가 꺼졌습니다" in told[0] and beats == [("explore", False)]
