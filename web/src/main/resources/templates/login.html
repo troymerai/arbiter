@@ -1,13 +1,15 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('로그인', ~{::section})}">
-<section>
-  <p class="note" th:if="${param.joined}">가입했습니다. 로그인해 주세요.</p>
-  <p class="bad" th:if="${param.error}" role="alert">이메일이나 비밀번호가 맞지 않습니다. 10번 틀리면 10분 뒤에 다시 할 수 있습니다.</p>
-  <form th:action="@{/login}" method="post" class="stack">
-    <label>이메일 <input type="email" name="email" autocomplete="username" required></label>
-    <label>비밀번호 <input type="password" name="password" autocomplete="current-password" required></label>
-    <button>로그인</button>
-  </form>
-  <p><a th:href="@{/join}">초대 코드로 가입하기</a></p>
-</section>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('로그인', '', ~{::main})}">
+<main>
+<div class="band"><div class="w"><h1>로그인</h1><p class="sub">투자 전략을 과거 시세로 검증해 통과, 보류, 기각으로 판정합니다.</p></div></div>
+<div class="w"><div class="form">
+  <div class="warn-box" th:if="${param.joined}" role="status">가입이 완료되었습니다. 로그인해 주세요.</div>
+  <div class="warn-box" th:if="${param.error}" role="alert">이메일 또는 비밀번호가 일치하지 않습니다. 10회 실패하면 10분간 로그인이 제한됩니다.</div>
+  <form th:action="@{/login}" method="post">
+    <div class="ask"><label for="email">이메일</label><input class="field" id="email" type="email" name="email" autocomplete="username" required></div>
+    <div class="ask"><label for="password">비밀번호</label><input class="field" id="password" type="password" name="password" autocomplete="current-password" required></div>
+    <button class="go">로그인</button></form>
+  <p class="soon"><a class="link" th:href="@{/join}">초대 코드로 가입하기</a></p>
+</div></div>
+</main>
 </html>

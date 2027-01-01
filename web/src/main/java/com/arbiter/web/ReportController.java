@@ -1,6 +1,7 @@
 package com.arbiter.web;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -9,42 +10,66 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.json.JsonMapper;
 
-import java.util.Map;
+import java.util.List;
 
 /** 검증 하나의 진행 상태와 보고서, 그리고 전체 시험 횟수. */
 @Controller
 class ReportController {
 
+    private final JdbcClient db;
     private final Members members;
     private final Verifications verifications;
-    private final JsonMapper json;
+    private final Strategies strategies;
+    private final Pages pages;
 
-    ReportController(Members members, Verifications verifications, JsonMapper json) {
+    ReportController(JdbcClient db, Members members, Verifications verifications, Strategies strategies, Pages pages) {
+        this.db = db;
         this.members = members;
         this.verifications = verifications;
-        this.json = json;
+        this.strategies = strategies;
+        this.pages = pages;
     }
 
     @GetMapping("/verifications/{id}")
     String report(@PathVariable long id, Authentication who, Model model) {
+        long member = members.idOf(who);
         // 남의 번호와 없는 번호는 똑같이 404다. 번호가 있는지도 알려 주지 않는다
-        Verifications.Row row = verifications.one(members.idOf(who), id)
+        Verifications.Row row = verifications.one(member, id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         model.addAttribute("row", row);
-        if (!row.moving()) {
+        model.addAttribute("moving", row.moving());
+        if (row.moving()) {
+            model.addAttribute("stages", Verifications.STAGES);
+            model.addAttribute("rule", pages.said(db.sql("""
+                    SELECT r FROM strategies s JOIN drafts d ON d.id = s.draft_id,
+                           jsonb_array_elements_text(d.proposal -> 'rule') WITH ORDINALITY AS x(r, n)
+                    WHERE s.id = ? ORDER BY n""").param(row.strategy()).query(String.class).list()));
+        } else {
             verifications.markSeen(id);
             model.addAttribute("unseen", verifications.unseen(who.getName()));  // 방금 본 것을 뺀다
         }
-        verifications.tracked(id).ifPresent(s -> model.addAttribute("strategy", s));
-        verifications.page(id).ifPresent(text -> {
-            Map<String, Object> page = json.readValue(text, new TypeReference<>() {
-            });
-            model.addAttribute("page", page);
-            model.addAttribute("equity", json.writeValueAsString(page.get("equity")));
-        });
+        return show(strategies.find(member, row.strategy()), verifications.page(id).orElse(null), model);
+    }
+
+    /** ARBITER가 낸 전략의 판결 보고서. 회원이 낸 전략의 보고서는 낸 사람만 검증 번호로 연다. */
+    @GetMapping("/strategies/{id}/report")
+    String shared(@PathVariable long id, Authentication who, Model model) {
+        Strategies.Strategy s = strategies.find(members.idOf(who), id);
+        String page = db.sql("""
+                SELECT page::text FROM verdict_ledger WHERE strategy_id = ? AND page IS NOT NULL ORDER BY id DESC LIMIT 1""")
+                .param(id).query(String.class).optional().filter(x -> s.shared())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return show(s, page, model);
+    }
+
+    private String show(Strategies.Strategy s, String page, Model model) {
+        model.addAttribute("s", s);
+        model.addAttribute("history", strategies.history(s.id()));
+        if (page != null) {
+            pages.put(model, "page", pages.said(page), List.of(s.name(), "벤치마크"));
+            strategies.track(s.id()).ifPresent(t -> pages.put(model, "track", pages.read(t), null));
+        }
         return "report";
     }
 
@@ -54,7 +79,7 @@ class ReportController {
         return "ledger";
     }
 
-    /** 모든 화면의 위쪽에 보이는 새 결과 수. */
+    /** 모든 화면의 위쪽에 보이는 알림. */
     @ControllerAdvice
     static class Bell {
 
@@ -67,6 +92,11 @@ class ReportController {
         @ModelAttribute("unseen")
         long unseen(Authentication who) {
             return who == null ? 0 : verifications.unseen(who.getName());
+        }
+
+        @ModelAttribute("news")
+        List<Verifications.News> news(Authentication who) {
+            return who == null ? List.of() : verifications.news(who.getName());
         }
     }
 }

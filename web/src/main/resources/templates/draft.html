@@ -1,67 +1,42 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout :: page(${draft.moving() ? '규칙으로 옮기는 중' : proposal == null ? '옮기지 못했습니다' : proposal.spec == null ? '아직 검증할 수 없는 전략입니다' : '이 규칙이 맞나요?'}, ~{::section})}">
-<section class="report">
-  <blockquote th:text="${draft.text}"></blockquote>
-  <ul class="bad" th:if="${problems}" role="alert"><li th:each="p : ${problems}" th:text="${p}"></li></ul>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('전략 제출', 'new', ~{::main})}">
+<main>
+<div th:replace="~{parts :: writing('검증할 전략을 입력해 주세요', ${draft.text})}"></div>
+<div class="w"><div>
+  <div th:replace="~{parts :: problems}"></div>
 
-  <p th:if="${draft.moving()}">적은 글을 검증할 수 있는 규칙으로 옮기고 있습니다. <th:block th:if="${draft.busy}">지금 다른 검증이
-    돌고 있어 몇 분 걸릴 수 있습니다.</th:block><th:block th:unless="${draft.busy}">1~2분 걸립니다.</th:block> 이 화면은 저절로 바뀝니다.</p>
+  <section th:if="${draft.moving()}" aria-live="polite"><h2>전략 분석 중</h2>
+    <ol class="rows step"><li class="now"><span class="dot"></span><div><b>입력한 내용을 매매 규칙으로 변환하고 있습니다</b><p><th:block th:if="${draft.busy}">진행 중인 검증이 있어 몇 분 걸릴 수 있습니다.</th:block><th:block
+      th:unless="${draft.busy}">보통 1~2분 걸립니다.</th:block> 완료되면 화면이 자동으로 바뀝니다.</p></div></li></ol></section>
 
-  <th:block th:if="${!draft.moving() and proposal == null}">
-    <p>작업 PC에서 글을 옮기다가 문제가 생겼습니다. 다시 눌러도 안 되면 글을 조금 바꿔 적어 주세요.</p>
-    <form th:action="@{/drafts}" method="post"><input type="hidden" name="text" th:value="${draft.text}"><button>다시 하기</button></form>
-  </th:block>
+  <section th:if="${!draft.moving() and proposal == null}"><h2>전략을 분석하지 못했습니다</h2>
+    <p>일시적인 오류가 발생했습니다. 다시 시도해도 해결되지 않으면 표현을 바꿔 입력해 주세요.</p></section>
 
-  <th:block th:if="${proposal != null and proposal.spec == null}">
-    <p>아래 조건은 지금 가진 자료와 엔진으로 계산할 수 없습니다. 비슷한 것으로 바꿔서 검증하지는 않습니다.</p>
-    <ul><li th:each="x : ${proposal.unsupported}" th:text="${x}"></li></ul>
-    <form th:action="@{/drafts}" method="post" class="stack">
-      <label>고쳐서 다시 적기 <textarea name="text" rows="4" maxlength="1000" required th:text="${draft.text}"></textarea></label>
-      <button>다시 옮기기</button>
-    </form>
-  </th:block>
+  <section th:if="${proposal != null and proposal.spec == null}"><h2>지원하지 않는 조건이 있습니다</h2>
+    <p class="sub">아래 조건은 현재 데이터로 계산할 수 없습니다. 다른 조건으로 임의 대체하지 않으니, 내용을 수정해 다시 시도해 주세요.</p>
+    <ul class="rows text"><li th:each="x : ${proposal.unsupported}" th:text="${x}"></li></ul></section>
 
-  <th:block th:if="${proposal != null and proposal.spec != null}">
-    <h2>옮긴 규칙</h2>
-    <ul><li th:each="x : ${proposal.rule}" th:text="${x}"></li></ul>
-    <th:block th:unless="${#lists.isEmpty(proposal.interpretations)}">
-      <h3>이렇게 해석했습니다</h3>
-      <ul><li th:each="x : ${proposal.interpretations}" th:text="${x}"></li></ul>
-    </th:block>
-
-    <th:block th:unless="${#lists.isEmpty(proposal.questions)}">
-      <h2>몇 가지만 알려 주세요</h2>
-      <p>답을 비워 두면 흔히 쓰는 값으로 정합니다.</p>
-      <form th:action="@{/drafts/{id}/answers(id=${draft.id})}" method="post" class="stack">
-        <label th:each="q, i : ${proposal.questions}"><span th:text="${q}"></span>
-          <input th:name="'a' + ${i.index}" maxlength="200" autocomplete="off"></label>
-        <button>답을 넣어 다시 옮기기</button>
-      </form>
-    </th:block>
-
-    <th:block th:if="${mine != null}">
-      <h2>이미 맡긴 규칙입니다</h2>
-      <p>이름이나 말만 다르고 사고파는 규칙이 같습니다. 같은 자료로 다시 돌려도 결과는 같습니다.</p>
-      <p><a th:href="@{/verifications/{id}(id=${mine})}">지난 판결 보기</a></p>
-    </th:block>
-    <th:block th:if="${mine == null}">
-      <h2 th:text="${#lists.isEmpty(proposal.questions)} ? '검증 맡기기' : '이대로 검증 맡기기'"></h2>
-      <p>이 규칙은 <b th:text="${proposal.family_text}"></b> 계열입니다. 같은 계열을 지금까지
-        <b th:text="${proposal.trials}"></b>번 시험했습니다. 많이 시험한 계열일수록 우연히 좋은 결과가 나오기 쉬워 기준이 높아집니다.</p>
-      <form th:action="@{/drafts/{id}/submit(id=${draft.id})}" method="post" class="stack">
-        <label>전략 이름 <input name="name" maxlength="60" required th:value="${name ?: proposal.name}"></label>
-        <fieldset>
-          <legend>과거 성과를 보며 정한 규칙인가요?</legend>
-          <small>백테스트 결과나 지난 차트를 보고 숫자를 고쳤다면 "보면서"를 골라 주세요.</small>
-          <label class="row"><input type="radio" name="tuned" value="false" required> 보지 않고 정했다</label>
-          <label class="row"><input type="radio" name="tuned" value="true"> 보면서 정하거나 고쳤다</label>
-          <small>보면서 고친 규칙은 과거에 잘 맞는 것이 당연하므로, 좋은 결과가 나와도 판단 보류까지만 나옵니다.</small>
-        </fieldset>
-        <button>검증 맡기기</button>
-      </form>
-    </th:block>
-    <p><a th:href="@{/}">처음부터 다시 적기</a></p>
-  </th:block>
-</section>
+  <div class="two right" th:if="${proposal != null and proposal.spec != null}">
+    <section th:with="asking=${!#lists.isEmpty(proposal.questions)}">
+      <h2 th:text="${mine != null ? '이미 제출한 전략입니다' : asking ? '추가로 확인할 항목 ' + #lists.size(proposal.questions) + '개' : '이 규칙으로 검증할까요?'}"></h2>
+      <div class="warn-box" th:if="${mine != null}"><p>이전에 제출한 전략과 매매 규칙이 같아 검증 결과도 동일합니다.</p><a class="link"
+        th:href="@{/verifications/{id}(id=${mine})}">이전 판결 보기</a></div>
+      <form th:if="${asking}" th:action="@{/drafts/{id}/answers(id=${draft.id})}" method="post">
+        <div class="ask" th:each="q, i : ${proposal.questions}"><label th:for="'a' + ${i.index}" th:text="${q}"></label><input class="field" th:id="'a' + ${i.index}" th:name="'a' + ${i.index}" maxlength="200" autocomplete="off"></div>
+        <p class="sub sm">입력하지 않은 항목에는 일반적인 기본값을 적용합니다.</p>
+        <button class="go">답변 반영하기</button></form>
+      <h2 class="next" th:if="${asking and mine == null}">기본값으로 바로 검증할 수도 있습니다</h2>
+      <form th:if="${mine == null}" th:action="@{/drafts/{id}/submit(id=${draft.id})}" method="post">
+        <div class="ask"><label for="name">전략 이름</label><input class="field" id="name" name="name" maxlength="60" required th:value="${name ?: proposal.name}"></div>
+        <fieldset class="ask"><legend>과거 성과를 참고해 만든 규칙인가요?</legend><div class="chips"><label><input type="radio" name="tuned" value="false" required>아니요</label><label><input
+          type="radio" name="tuned" value="true">네</label></div>
+          <small>백테스트 결과나 과거 차트를 보고 조건을 조정했다면 "네"를 선택해 주세요. 과거 데이터에 맞춘 규칙일 수 있어 판정이 최고 "판단 보류"로 제한됩니다.</small></fieldset>
+        <button class="go">검증 요청</button></form>
+    </section>
+    <section><h2>검증할 규칙</h2><dl th:replace="~{parts :: rule(${proposal.rule})}"></dl>
+      <p class="soon"><b th:text="${proposal.family_text}"></b> 계열 전략입니다. 같은 계열은 지금까지 <b th:text="${proposal.trials}"></b>회 검증했습니다. 검증 횟수가 많을수록 우연히 좋은 결과가 나올 가능성이 커져 심사 기준이 높아집니다.</p>
+      <details open th:unless="${#lists.isEmpty(proposal.interpretations)}"><summary>전략 해석 내용</summary><ul class="rows text"><li th:each="x : ${proposal.interpretations}" th:text="${x}"></li></ul></details></section>
+  </div>
+</div></div>
+</main>
 </html>

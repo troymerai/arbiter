@@ -1,58 +1,83 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${row.name}, ~{::section})}">
-<section class="report">
-  <p class="verdict"><th:block th:replace="~{state :: state(${row})}"></th:block></p>
-  <p th:if="${row.moving()}"><th:block th:replace="~{state :: wait(${row})}"></th:block></p>
-  <p th:if="${row.reason()}" class="bad" th:text="${row.reason()}"></p>
-  <p th:if="${row.status == 'done' and page == null}">이 검증의 화면 자료가 없습니다.</p>
-  <th:block th:if="${page != null}" th:object="${page}">
-    <p class="lead" th:text="*{headline}"></p>
-    <p class="facts" th:text="${#strings.listJoin(page.facts, '. ')} + '.'"></p>
-
-    <h2>왜 이런 판정이 나왔나</h2>
-    <ul><li th:each="x : *{reasons}" th:text="${x}"></li></ul>
-
-    <h2>누적 수익 (비용을 뺀 값)</h2>
-    <figure class="chart" th:attr="data-equity=${equity}"></figure>
-    <p th:if="${strategy}"><a th:href="@{/strategies/{id}(id=${strategy})}">판결 뒤에 어떻게 움직였는지 보기</a></p>
-
-    <h2>성과</h2>
-    <table class="numbers">
-      <thead><tr><th>지표</th><th>전략</th><th>비교 기준</th></tr></thead>
-      <tbody><tr th:each="x : *{metrics}"><td th:each="v : ${x}" th:text="${v}"></td></tr></tbody>
-    </table>
-    <table class="numbers">
-      <thead><tr><th>연도</th><th>전략</th><th>비교 기준</th><th>차이</th></tr></thead>
-      <tbody><tr th:each="x : *{years}"><td th:each="v : ${x}" th:text="${v}"></td></tr></tbody>
-    </table>
-
-    <h2>관문</h2>
-    <ul th:replace="~{rows :: rows(*{gates})}"></ul>
-
-    <h2>가장 강한 반박</h2>
-    <p th:text="*{strongest_rebuttal}"></p>
-    <ul th:replace="~{rows :: rows(*{rebuttals})}"></ul>
-    <p th:if="*{#lists.isEmpty(rebuttals)}">나온 반박이 없다.</p>
-
-    <h2>더 돌린 검사</h2>
-    <ul th:replace="~{rows :: rows(*{checks})}"></ul>
-
-    <h2>판정이 뒤집힐 수 있는 조건</h2>
-    <p th:unless="*{#strings.isEmpty(flip_intro)}" th:text="*{flip_intro}"></p>
-    <ul><li th:each="x : *{flip_conditions}" th:text="${x}"></li></ul>
-
-    <h2>검증한 규칙</h2>
-    <blockquote th:text="*{original_text}"></blockquote>
-    <ul><li th:each="x : *{rule}" th:text="${x}"></li></ul>
-    <th:block th:unless="*{#lists.isEmpty(interpretations)}">
-      <h3>해석한 부분</h3>
-      <ul><li th:each="x : *{interpretations}" th:text="${x}"></li></ul>
-    </th:block>
-
-    <h2>알아 둘 점</h2>
-    <ul><li th:each="x : *{cautions}" th:text="${x}"></li></ul>
-    <p class="facts" th:text="*{sources}"></p>
-    <script th:src="@{/report.js}"></script>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${s.name}, ${s.shared ? 'strategies' : 'mine'}, ~{::main})}">
+<main>
+<div class="band"><div class="w">
+  <th:block th:replace="~{parts :: switcher(${s}, 'report')}"></th:block>
+  <th:block th:if="${page != null}">
+    <div class="vd"><strong th:text="${@words.verdict(page.verdict)}"></strong><div><h1 th:text="${s.name}"></h1><p th:text="${page.headline}"></p></div></div>
+    <div class="acts">
+      <form th:if="${s.shared}" th:action="@{/strategies/{id}/follow(id=${s.id})}" method="post">
+        <button class="ghost" name="on" th:value="${!s.followed}" th:attr="aria-pressed=${s.followed}" th:text="${s.followed ? '팔로우 중' : '팔로우'}"></button></form>
+      <a th:unless="${s.shared}" class="ghost" th:href="@{/new(from=${s.id})}">수정 후 다시 제출</a>
+    </div>
+    <div class="plot"><dl th:replace="~{parts :: figs(${page.metrics}, '벤치마크', ${history.isEmpty() ? null : history[0].excess})}"></dl>
+    <div><div class="key"><span th:text="${s.name}"></span><span>벤치마크 (같은 종목군 동일 비중)</span></div>
+    <div class="chart" th:attr="data-equity=${pageEquity},data-names=${pageNames}"></div></div></div>
+    <p class="soon" th:text="${#strings.listJoin(page.facts, '. ')} + '.'"></p>
   </th:block>
-</section>
+  <th:block th:if="${page == null and row != null}">
+    <h1 th:text="${s.name}"></h1>
+    <p class="sub" th:text="'“' + ${s.text} + '”'"></p>
+  </th:block>
+</div></div>
+
+<div class="w" th:if="${page == null and row != null}">
+  <div class="two">
+    <section th:if="${row.moving()}" aria-live="polite">
+      <div class="head"><h2 th:text="${row.status == 'queued' ? '검증 대기 중' : '검증 중'}"></h2><span class="sub sm"><th:block th:replace="~{parts :: wait(${row})}"></th:block></span></div>
+      <ol class="rows step"><li th:each="x, i : ${stages}" th:class="${i.index < row.step() ? 'done' : i.index == row.step() ? 'now' : 'wait'}"><span class="dot"><th:block th:if="${i.index < row.step()}"><svg
+        th:replace="~{icons :: check}"></svg></th:block></span><div><b th:text="${ {'검증 설계', '백테스트 전 반박', '백테스트', '백테스트 후 반박', '추가 검사', '판결'}[i.index] }"></b><p
+        th:if="${i.index == row.step()}" th:text="${x} + '입니다.'"></p></div></li></ol>
+      <p class="soon">검증 서버가 켜져 있을 때 순서대로 진행됩니다. 화면은 자동으로 갱신되며, 페이지를 닫아도 검증은 계속됩니다.</p>
+    </section>
+    <section th:unless="${row.moving()}"><h2 th:text="${row.status == 'failed' ? '검증을 완료하지 못했습니다' : '보고서를 표시할 수 없습니다'}"></h2>
+      <p th:text="${row.reason() ?: '저장된 보고서가 없습니다.'}"></p></section>
+    <section th:unless="${#lists.isEmpty(rule)}"><h2>규칙</h2><dl th:replace="~{parts :: rule(${rule})}"></dl></section>
+  </div>
+</div>
+
+<div class="w" th:if="${page != null}">
+  <form th:if="${s.mine and !s.shared and s.verdict == 'pass'}" th:action="@{/strategies/{id}/joins(id=${s.id})}" method="post">
+    <button class="sw" name="on" role="switch" th:value="${!s.joins}" th:attr="aria-checked=${s.joins}"><span><b>모의 포트폴리오 편입</b><span
+      class="sub sm">모든 회원이 보는 포트폴리오에 편입됩니다. 전략 이름과 규칙은 공개되지 않고 비중과 수익률만 표시됩니다.</span></span><i></i></button></form>
+
+  <div class="two tri">
+    <section><div class="head"><h2>심사 기준</h2><span class="sub sm" th:unless="${history.isEmpty()}" th:text="${#temporals.format(history[0].day, 'yyyy년 M월 d일')} + ' 판결' + ${page.draft ? ', 잠정' : ''}"></span></div>
+      <ul th:replace="~{parts :: gate(${page.gates})}"></ul></section>
+    <section><h2>규칙</h2>
+      <blockquote class="quote" th:text="'“' + ${s.shared ? @wording.say(page.original_text) : page.original_text} + '”'"></blockquote>
+      <dl th:replace="~{parts :: rule(${page.rule})}"></dl>
+      <details th:unless="${#lists.isEmpty(page.interpretations)}"><summary>전략 해석 내용</summary>
+        <ul class="rows text"><li th:each="x : ${page.interpretations}" th:text="${x}"></li></ul></details></section>
+    <section class="why"><h2>판정 근거</h2><ul class="rows text"><li th:each="x : ${page.reasons}" th:text="${x}"></li></ul></section>
+  </div>
+
+  <section><h2>반박</h2>
+    <p class="sub" th:if="${#lists.isEmpty(page.rebuttals)}">제기된 반박이 없습니다.</p>
+    <blockquote class="quote" th:unless="${#strings.isEmpty(page.strongest_rebuttal)}" th:text="${page.strongest_rebuttal}"></blockquote>
+    <div class="two half" th:unless="${#lists.isEmpty(page.rebuttals)}">
+      <div th:each="late : ${ {false, true} }"><h3 th:text="${late ? '백테스트 후' : '백테스트 전'}"></h3><ul class="rows reb"><li th:each="x : ${page.rebuttals}"
+        th:if="${#strings.contains(x.note, '백테스트 후') == late}"><em th:text="${@words.head(x.note)}"></em><p th:text="${x.title}"></p><div class="do"><span th:text="${x.text}"></span><b th:text="${x.mark}"></b></div></li></ul></div>
+    </div></section>
+
+  <div class="two tri tall">
+    <section><div class="head"><h2>연도별 초과수익</h2><span class="sub sm">%p, 벤치마크 대비</span></div>
+      <div class="bars" data-kind="gap" data-table="years" data-title="연도별 초과수익"></div>
+      <details><summary>표로 보기</summary><table th:replace="~{parts :: grid('years', '연도', ${ {'전략', '벤치마크', '차이'} }, ${page.years})}"></table></details></section>
+    <section><h2>판정 변경 조건</h2><p class="sub" th:unless="${#strings.isEmpty(page.flip_intro)}" th:text="${page.flip_intro}"></p>
+      <ul class="rows text"><li th:each="x : ${page.flip_conditions}" th:text="${x}"></li></ul></section>
+    <section><h2>추가 검사</h2><ul th:replace="~{parts :: gate(${page.checks})}"></ul></section>
+    <div class="stack"><section><h2>판결 이력</h2><ul class="rows hist">
+      <li th:each="h, i : ${history}"><span class="tag" th:replace="~{parts :: tag(${h.verdict})}"></span><span><b th:text="${#temporals.format(h.day, 'yyyy년 M월 d일')}"></b><small
+        th:text="${i.last ? '첫 판결' : '재심사'} + ${h.excess == null ? '' : ', 연 초과수익 ' + h.excess} + ${h.draft ? ', 잠정' : ''}"></small></span></li>
+    </ul></section>
+    <section th:if="${track != null}"><div class="head"><h2 th:text="${track.kind == 'live' ? '판결 이후' : #strings.substring(track.as_of, 0, 4) + '년 시뮬레이션'}"></h2><span class="sub"><span
+      class="num" th:classappend="${@words.tone(track.metrics[0][1])}" th:text="${track.metrics[0][1]}"></span>, <th:block th:text="${track.columns[1]} + ' ' + ${track.metrics[0][2]}"></th:block></span></div>
+      <div class="chart" data-height="240" th:attr="data-equity=${trackEquity},data-names=${trackNames}"></div>
+    </section>
+    <section th:if="${track == null}"><h2>판결 이후</h2><p class="sub">아직 추적 데이터가 없습니다. 다음 갱신 이후 표시됩니다.</p></section></div>
+  </div>
+</div>
+<script th:src="@{/report.js}"></script>
+</main>
 </html>

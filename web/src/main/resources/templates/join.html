@@ -1,15 +1,16 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('초대 코드로 가입', ~{::section})}">
-<section>
-  <form th:action="@{/join}" th:object="${form}" method="post" class="stack">
-    <ul class="bad" th:if="${#fields.hasAnyErrors()}" role="alert">
-      <li th:each="e : ${#fields.allErrors()}" th:text="${e}"></li>
-    </ul>
-    <label>초대 코드 <input name="code" th:value="*{code}" autocomplete="off" required></label>
-    <label>이메일 <input type="email" name="email" th:value="*{email}" autocomplete="username" required></label>
-    <label>이름 <input name="displayName" th:value="*{displayName}" required></label>
-    <label>비밀번호 (10자 이상) <input type="password" name="password" minlength="10" autocomplete="new-password" required></label>
-    <button>가입</button>
-  </form>
-</section>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('회원가입', '', ~{::main})}">
+<main>
+<div class="band"><div class="w"><h1>회원가입</h1><p class="sub">초대받은 분만 가입할 수 있습니다.</p></div></div>
+<div class="w"><div class="form">
+  <form th:action="@{/join}" th:object="${form}" method="post">
+    <div class="warn-box" th:if="${#fields.hasAnyErrors()}" role="alert"><p th:each="e : ${#fields.allErrors()}" th:text="${e}"></p></div>
+    <div class="ask"><label for="code">초대 코드</label><input class="field" id="code" name="code" th:value="*{code}" autocomplete="off" required></div>
+    <div class="ask"><label for="email">이메일</label><input class="field" id="email" type="email" name="email" th:value="*{email}" autocomplete="username" required></div>
+    <div class="ask"><label for="displayName">이름</label><input class="field" id="displayName" name="displayName" th:value="*{displayName}" required></div>
+    <div class="ask"><label for="password">비밀번호 (10자 이상)</label><input class="field" id="password" type="password" name="password" minlength="10" autocomplete="new-password" required></div>
+    <button class="go">가입</button></form>
+  <p class="soon"><a class="link" th:href="@{/login}">이미 계정이 있으신가요? 로그인</a></p>
+</div></div>
+</main>
 </html>

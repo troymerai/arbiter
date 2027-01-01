@@ -1,0 +1,12 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('전략', 'strategies', ~{::main})}">
+<main>
+<div class="band"><div class="w"><div class="hero"><h1>전략</h1>
+  <div class="seg" role="group" aria-label="필터"><button type="button" data-filter="all" aria-pressed="true" th:text="'전체 ' + ${#lists.size(rows)}"></button><button type="button"
+    data-filter="pass" data-none="아직 통과한 전략이 없습니다." aria-pressed="false" th:text="'통과 ' + ${#lists.size(rows.?[verdict == 'pass'])}"></button><button type="button"
+    data-filter="hold" aria-pressed="false" th:text="'보류 ' + ${#lists.size(rows.?[verdict == 'hold'])}"></button><button type="button"
+    data-filter="reject" aria-pressed="false" th:text="'기각 ' + ${#lists.size(rows.?[verdict == 'reject'])}"></button><button type="button"
+    data-filter="followed" data-none="팔로우한 전략이 없습니다. 판결 보고서에서 팔로우할 수 있습니다." aria-pressed="false" th:text="'팔로우 ' + ${#lists.size(rows.?[followed])}"></button></div></div></div></div>
+<div class="w"><div><div th:replace="~{parts :: shared(${rows})}"></div><p class="empty" id="none" th:attr="hidden=${#lists.isEmpty(rows) ? null : 'hidden'}">해당하는 전략이 없습니다.</p></div></div>
+</main>
+</html>

@@ -1,15 +1,12 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('검증 기록', ~{::section})}">
-<section>
-  <p>지금까지 돌려 본 규칙과 끝난 검증을 모두 셉니다. 나쁜 결과도 지우거나 고칠 수 없습니다. 많이 돌려 볼수록 우연히 좋은
-    결과가 나오기 쉬우므로, 같은 계열을 시험한 횟수만큼 통과 기준이 높아집니다.</p>
-  <dl class="totals" th:object="${totals}">
-    <div><dt>돌려 본 규칙</dt><dd th:text="*{rules}"></dd></div>
-    <div><dt>끝난 검증</dt><dd th:text="*{runs}"></dd></div>
-    <div><dt>통과</dt><dd th:text="*{pass}"></dd></div>
-    <div><dt>판단 보류</dt><dd th:text="*{hold}"></dd></div>
-    <div><dt>기각</dt><dd th:text="*{reject}"></dd></div>
-  </dl>
-  <p><small>전략의 이름과 규칙은 낸 사람만 볼 수 있습니다.</small></p>
-</section>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('검증 기록', 'more', ~{::main})}">
+<main>
+<div class="band"><div class="w"><h1>검증 기록</h1><p class="sub">지금까지 검증한 규칙과 판정 결과의 누적 집계입니다.</p>
+  <dl class="figs" th:object="${totals}"><div><dt>검증한 규칙</dt><dd th:text="*{rules}"></dd></div><div><dt>완료된 검증</dt><dd th:text="*{runs}"></dd></div><div><dt>통과</dt><dd th:text="*{pass}"></dd></div><div><dt>판단 보류</dt><dd
+    th:text="*{hold}"></dd></div><div><dt>기각</dt><dd th:text="*{reject}"></dd></div></dl></div></div>
+<div class="w"><section><h2>집계 원칙</h2><ul class="rows text">
+  <li>기각된 결과도 삭제하거나 수정하지 않습니다.</li>
+  <li>같은 계열을 반복해서 검증할수록 우연히 좋은 결과가 나올 가능성이 커지므로, 시도 횟수에 따라 심사 기준을 높입니다.</li>
+  <li>회원이 제출한 전략의 이름과 규칙은 작성자만 볼 수 있습니다.</li></ul></section></div>
+</main>
 </html>

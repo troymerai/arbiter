@@ -1,0 +1,13 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('전략 제출', 'new', ~{::main})}">
+<main>
+<div th:replace="~{parts :: writing('검증할 전략을 입력해 주세요', ${text})}"></div>
+<div class="w"><div>
+  <div th:replace="~{parts :: problems}"></div>
+  <p class="sub">입력한 내용을 매매 규칙으로 정리해 보여 드리고, 확인을 받은 뒤 검증을 시작합니다.</p>
+  <details th:open="${spec != null}"><summary>전략 명세(JSON) 직접 입력</summary>
+    <form th:action="@{/strategies}" method="post"><label class="sub sm" for="spec">전략 명세</label>
+      <textarea class="code" id="spec" name="spec" rows="12" spellcheck="false" required th:text="${spec}"></textarea><button class="go">검증 요청</button></form></details>
+</div></div>
+</main>
+</html>

@@ -27,6 +27,6 @@ class SpecValidatorTest {
     @Test
     void 틀린_명세는_어디가_틀렸는지_알려_준다() {
         assertThat(validator.problems("{\"spec_version\": \"1\"}")).isNotEmpty().noneMatch(p -> p.startsWith(":"));
-        assertThat(validator.problems("JSON이 아님")).containsExactly("JSON으로 읽을 수 없습니다.");
+        assertThat(validator.problems("JSON이 아님")).containsExactly("JSON 형식이 올바르지 않습니다.");
     }
 }

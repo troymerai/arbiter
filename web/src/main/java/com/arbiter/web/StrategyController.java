@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 
-/** 전략 내기와 내 검증 목록. */
+/** 전략 내기, 내가 낸 전략의 목록, ARBITER가 낸 전략의 목록. */
 @Controller
 class StrategyController {
 
@@ -22,22 +22,20 @@ class StrategyController {
     record Writing(long id, String text, String status) {
     }
 
-    /** 따라가는 ARBITER의 전략. gain과 usual은 추적한 기간의 수익률과 같은 종목군의 평균이다. */
-    record Followed(long id, String name, String verdict, String asOf, String gain, String usual) {
-    }
-
     private final JdbcClient db;
     private final Members members;
     private final Verifications verifications;
+    private final Strategies strategies;
     private final SpecValidator validator;
     private final JsonMapper json;
     private final int maxWaiting;
 
-    StrategyController(JdbcClient db, Members members, Verifications verifications, SpecValidator validator, JsonMapper json,
-                       @Value("${arbiter.max-waiting}") int maxWaiting) {
+    StrategyController(JdbcClient db, Members members, Verifications verifications, Strategies strategies,
+                       SpecValidator validator, JsonMapper json, @Value("${arbiter.max-waiting}") int maxWaiting) {
         this.db = db;
         this.members = members;
         this.verifications = verifications;
+        this.strategies = strategies;
         this.validator = validator;
         this.json = json;
         this.maxWaiting = maxWaiting;
@@ -45,7 +43,32 @@ class StrategyController {
 
     @GetMapping("/")
     String home(Authentication who, Model model) {
-        return show(members.idOf(who), model);
+        long owner = members.idOf(who);
+        List<Verifications.Row> rows = verifications.of(owner);
+        List<Writing> writings = writings(owner);
+        model.addAttribute("rows", rows);
+        model.addAttribute("writings", writings);
+        model.addAttribute("followed", strategies.shared(owner).stream().filter(Strategies.Listed::followed).toList());
+        model.addAttribute("moving", rows.stream().anyMatch(Verifications.Row::moving)
+                || writings.stream().anyMatch(w -> w.status().equals("queued") || w.status().equals("running")));
+        return "home";
+    }
+
+    /** ARBITER가 낸 전략과 그 판결. 회원이 낸 전략은 여기에 나오지 않는다. */
+    @GetMapping("/strategies")
+    String strategies(Authentication who, Model model) {
+        model.addAttribute("rows", strategies.shared(members.idOf(who)));
+        return "strategies";
+    }
+
+    /** from: 고쳐서 다시 낼 내 전략. 그때 적은 글을 채워 준다. */
+    @GetMapping("/new")
+    String write(@RequestParam(required = false) Long from, Authentication who, Model model) {
+        if (from != null && !model.containsAttribute("text")) {
+            Strategies.Strategy s = strategies.find(members.idOf(who), from);
+            model.addAttribute("text", s.mine() ? s.text() : "");
+        }
+        return "new";
     }
 
     @PostMapping("/strategies")
@@ -54,12 +77,12 @@ class StrategyController {
         long owner = members.lock(who);
         List<String> problems = spec.length() > 40_000 ? List.of("명세가 너무 깁니다.") : validator.problems(spec);
         if (problems.isEmpty() && verifications.waiting(owner) >= maxWaiting) {
-            problems = List.of("대기 중인 검증이 " + maxWaiting + "개입니다. 끝난 뒤에 다시 내 주세요.");
+            problems = List.of("대기 중인 검증이 " + maxWaiting + "개입니다. 완료된 후 다시 요청해 주세요.");
         }
         if (!problems.isEmpty()) {
             model.addAttribute("problems", problems);
             model.addAttribute("spec", spec);
-            return show(owner, model);
+            return "new";
         }
         JsonNode node = json.readTree(spec);
         Long id = db.sql("""
@@ -71,26 +94,12 @@ class StrategyController {
         return "redirect:/?sent";
     }
 
-    private String show(long owner, Model model) {
-        List<Verifications.Row> rows = verifications.of(owner);
-        List<Writing> writings = db.sql("""
+    private List<Writing> writings(long owner) {
+        return db.sql("""
                 SELECT d.id, left(d.text, 80) AS text, d.status FROM drafts d
                 WHERE d.owner_id = ? AND d.created_at > now() - interval '7 days'
                   AND NOT EXISTS (SELECT 1 FROM strategies s WHERE s.draft_id = d.id)
                   AND NOT EXISTS (SELECT 1 FROM drafts n WHERE n.owner_id = d.owner_id AND n.id > d.id AND n.text = d.text)
                 ORDER BY d.id DESC LIMIT 3""").param(owner).query(Writing.class).list();
-        model.addAttribute("rows", rows);
-        model.addAttribute("followed", db.sql("""
-                SELECT s.id, s.name, l.verdict, t.as_of::text AS as_of, t.page #>> '{metrics,0,1}' AS gain,
-                       t.page #>> '{metrics,0,2}' AS usual
-                FROM follows f JOIN strategies s ON s.id = f.strategy_id AND s.shared
-                JOIN LATERAL (SELECT verdict FROM verdict_ledger v WHERE v.strategy_id = s.id ORDER BY v.id DESC LIMIT 1) l ON true
-                LEFT JOIN LATERAL (SELECT as_of, page FROM track_pages p WHERE p.strategy_id = s.id
-                                   ORDER BY kind = 'live' DESC, as_of DESC LIMIT 1) t ON true
-                WHERE f.member_id = ? ORDER BY f.created_at DESC""").param(owner).query(Followed.class).list());
-        model.addAttribute("writings", writings);
-        model.addAttribute("moving", rows.stream().anyMatch(Verifications.Row::moving)
-                || writings.stream().anyMatch(w -> w.status().equals("queued") || w.status().equals("running")));
-        return "home";
     }
 }

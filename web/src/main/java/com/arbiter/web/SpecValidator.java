@@ -30,7 +30,7 @@ class SpecValidator {
                     .map(e -> e.getInstanceLocation().getNameCount() == 0 ? e.getMessage()
                             : e.getInstanceLocation() + ": " + e.getMessage()).distinct().limit(10).toList();
         } catch (RuntimeException e) {
-            return List.of("JSON으로 읽을 수 없습니다.");
+            return List.of("JSON 형식이 올바르지 않습니다.");
         }
     }
 }

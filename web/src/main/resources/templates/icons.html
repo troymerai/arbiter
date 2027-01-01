@@ -1,0 +1,16 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<svg th:fragment="nav(d)" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+     stroke-linejoin="round" aria-hidden="true"><path th:attr="d=${d}"/></svg>
+<th:block th:fragment="state(state)" th:switch="${state}">
+  <svg th:case="'good'" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="currentColor"/><path
+    d="M5 9.3l2.7 2.6L13 6.5" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <svg th:case="'bad'" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+    aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M6.3 6.3l5.4 5.4M11.7 6.3l-5.4 5.4"/></svg>
+  <svg th:case="'warn'" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+    aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M9 5v4.6M9 12.6v.1"/></svg>
+  <svg th:case="*" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 9h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+</th:block>
+<svg th:fragment="check" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.3l2.6 2.5L10 3.4" fill="none" stroke="currentColor"
+  stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</html>

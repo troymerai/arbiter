@@ -3,6 +3,7 @@ package com.arbiter.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -11,7 +12,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import java.time.Duration;
 
 /** 투자 권유가 아니라는 안내에 동의한 회원만 다른 화면을 쓴다. 안내문을 고치면 VERSION을 올려 다시 묻는다. */
 @Controller
@@ -55,7 +59,14 @@ class Agreement {
 
         @Override
         public void addInterceptors(InterceptorRegistry registry) {
-            registry.addInterceptor(this).excludePathPatterns("/agree", "/login", "/join", "/error", "/*.css", "/*.js");
+            registry.addInterceptor(this).excludePathPatterns("/agree", "/login", "/join", "/error", "/*.css", "/*.js", "/fonts/**");
+        }
+
+        /** 글꼴은 2MB라 한 번 받으면 다시 받지 않게 한다. 글꼴을 바꾸면 파일 이름도 바꾼다. */
+        @Override
+        public void addResourceHandlers(ResourceHandlerRegistry registry) {
+            registry.addResourceHandler("/fonts/**").addResourceLocations("classpath:/static/fonts/")
+                    .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)));
         }
 
         @Override

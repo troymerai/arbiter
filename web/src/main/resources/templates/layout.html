@@ -1,27 +1,48 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
-      th:fragment="page(title, content)">
+      th:fragment="page(title, tab, content)">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="same-origin">
   <title th:text="${title} + ' · ARBITER'">ARBITER</title>
   <link rel="stylesheet" th:href="@{/app.css}">
 </head>
 <body>
-<header>
-  <a class="brand" th:href="@{/}">ARBITER</a>
-  <nav sec:authorize="isAuthenticated()">
-    <a th:href="@{/}">내 검증 <span class="count" th:if="${unseen != null and unseen > 0}"
-      th:text="'새 결과 ' + ${unseen}"></span></a>
-    <a th:href="@{/portfolio}">모의 포트폴리오</a>
-    <a th:href="@{/ledger}">검증 기록</a>
-    <a sec:authorize="hasRole('TEAM')" th:href="@{/invites}">초대</a>
-    <a sec:authorize="hasRole('TEAM')" th:href="@{/ops}">운영 기록</a>
-    <form th:action="@{/logout}" method="post"><button class="plain">로그아웃</button></form>
+<header><div class="w">
+  <a class="logo" th:href="@{/portfolio}">ARBITER <small>클로즈드 베타</small></a>
+  <nav aria-label="주 메뉴" sec:authorize="isAuthenticated()">
+    <a th:href="@{/portfolio}" th:attr="aria-current=${tab == 'portfolio' ? 'page' : null}"><svg th:replace="~{icons :: nav('M4 19V11M10 19V5M16 19v-6M21 19H3')}"></svg>포트폴리오</a>
+    <a th:href="@{/strategies}" th:attr="aria-current=${tab == 'strategies' ? 'page' : null}"><svg th:replace="~{icons :: nav('M4 6h16M4 12h16M4 18h10')}"></svg>전략</a>
+    <a th:href="@{/}" th:attr="aria-current=${tab == 'mine' ? 'page' : null}"><svg th:replace="~{icons :: nav('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 20c1-4 4-5 8-5s7 1 8 5')}"></svg>내 전략</a>
+    <a class="phone" th:href="@{/new}" th:attr="aria-current=${tab == 'new' ? 'page' : null}"><svg th:replace="~{icons :: nav('M12 5v14M5 12h14')}"></svg>제출</a>
   </nav>
-</header>
-<main><h1 th:text="${title}">제목</h1><div th:replace="${content}"></div></main>
+  <div class="icons" sec:authorize="isAuthenticated()">
+    <details>
+      <summary th:aria-label="${unseen != null and unseen > 0 ? '알림, 새 결과 ' + unseen + '건' : '알림'}"><svg th:replace="~{icons :: nav('M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20.5h4')}"></svg><i
+        th:if="${unseen != null and unseen > 0}"></i></summary>
+      <div class="pop">
+        <p th:if="${#lists.isEmpty(news)}">새로운 알림이 없습니다.</p>
+        <a th:each="x : ${news}" th:href="@{/verifications/{id}(id=${x.id})}"><span class="tag" th:classappend="${x.verdict ?: 'bad'}"
+          th:text="${x.verdict == null ? '오류' : @words.verdict(x.verdict)}"></span><span><b th:text="${x.name}"></b><small
+          th:text="${#temporals.format(x.day, 'M월 d일')}"></small></span></a>
+      </div>
+    </details>
+    <details>
+      <summary aria-label="더보기"><svg th:replace="~{icons :: nav('M4.5 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M11.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M17.9 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0')}"></svg></summary>
+      <div class="pop slim">
+        <a th:href="@{/ledger}">검증 기록</a>
+        <a sec:authorize="hasRole('TEAM')" th:href="@{/invites}">초대 코드 발급</a>
+        <a sec:authorize="hasRole('TEAM')" th:href="@{/ops}">운영 현황</a>
+        <form th:action="@{/logout}" method="post"><button>로그아웃</button></form>
+      </div>
+    </details>
+  </div>
+  <a class="cta" th:href="@{/new}" sec:authorize="isAuthenticated()">전략 제출</a>
+</div></header>
+<main th:replace="${content}"></main>
+<footer><div class="w"><span>과거 성과는 앞으로의 수익을 보장하지 않습니다. 매매를 권하지 않습니다.</span><span>데이터 금융위원회, 한국은행, DART, 한국투자증권</span></div></footer>
+<script sec:authorize="isAuthenticated()" th:src="@{/app.js}"></script>
 <script th:if="${moving}" th:src="@{/refresh.js}" th:data-seconds="${refresh ?: 15}"></script>
-<footer>과거 성과는 앞으로의 수익을 보장하지 않습니다. 매매를 권하지 않습니다.</footer>
 </body>
 </html>

@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -42,15 +41,17 @@ class DraftController {
     private final Verifications verifications;
     private final SpecValidator validator;
     private final JsonMapper json;
+    private final Pages pages;
     private final int maxWaiting;
 
     DraftController(JdbcClient db, Members members, Verifications verifications, SpecValidator validator, JsonMapper json,
-                    @Value("${arbiter.max-waiting}") int maxWaiting) {
+                    Pages pages, @Value("${arbiter.max-waiting}") int maxWaiting) {
         this.db = db;
         this.members = members;
         this.verifications = verifications;
         this.validator = validator;
         this.json = json;
+        this.pages = pages;
         this.maxWaiting = maxWaiting;
     }
 
@@ -58,16 +59,16 @@ class DraftController {
     @Transactional
     public String write(@RequestParam String text, Authentication who, RedirectAttributes back) {
         String clean = text.strip();
-        String problem = clean.isEmpty() ? "전략을 한 문장 넘게 적어 주세요."
-                : clean.length() > LONGEST ? "글이 너무 깁니다. " + LONGEST + "자까지 적을 수 있습니다." : null;
+        String problem = clean.isEmpty() ? "전략을 입력해 주세요."
+                : clean.length() > LONGEST ? "전략은 " + LONGEST + "자 이하로 입력해 주세요." : null;
         long owner = members.lock(who);
         if (problem == null && tooMany(owner)) {
-            problem = "옮기고 있는 글이 " + maxWaiting + "개입니다. 잠시 뒤에 다시 적어 주세요.";
+            problem = "분석 중인 전략이 " + maxWaiting + "개입니다. 잠시 후 다시 시도해 주세요.";
         }
         if (problem != null) {
             back.addFlashAttribute("problems", List.of(problem));
             back.addFlashAttribute("text", text.substring(0, Math.min(text.length(), 4 * LONGEST)));
-            return "redirect:/";
+            return "redirect:/new";
         }
         return "redirect:/drafts/" + add(owner, clean, "[]");
     }
@@ -80,8 +81,7 @@ class DraftController {
         model.addAttribute("moving", draft.moving());
         model.addAttribute("refresh", 4);
         if (draft.proposal() != null) {
-            Map<String, Object> proposal = json.readValue(draft.proposal(), new TypeReference<>() {
-            });
+            Map<String, Object> proposal = pages.said(draft.proposal());
             model.addAttribute("proposal", proposal);
             db.sql("""
                     SELECT q.id FROM strategies s JOIN verify_queue q ON q.strategy_id = s.id
@@ -107,7 +107,7 @@ class DraftController {
                     .put("answer", said.isEmpty() ? "알아서 해 달라" : said.substring(0, Math.min(said.length(), LONGEST_ANSWER)));
         }
         if (answers.isEmpty() || tooMany(owner)) {
-            back.addFlashAttribute("problems", List.of("지금은 답을 받을 수 없습니다. 잠시 뒤에 다시 해 주세요."));
+            back.addFlashAttribute("problems", List.of("지금은 답변을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요."));
             return "redirect:/drafts/" + id;
         }
         return "redirect:/drafts/" + add(owner, draft.text(), json.writeValueAsString(answers));
@@ -124,10 +124,10 @@ class DraftController {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         String title = name.strip();
-        String problem = tuned == null ? "과거 성과를 보며 정했는지 골라 주세요."
-                : title.isEmpty() || title.length() > 60 ? "이름은 1자에서 60자까지입니다."
+        String problem = tuned == null ? "과거 성과 참고 여부를 선택해 주세요."
+                : title.isEmpty() || title.length() > 60 ? "전략 이름은 1자 이상 60자 이하로 입력해 주세요."
                 : verifications.waiting(owner) >= maxWaiting
-                ? "대기 중인 검증이 " + maxWaiting + "개입니다. 끝난 뒤에 다시 맡겨 주세요." : null;
+                ? "대기 중인 검증이 " + maxWaiting + "개입니다. 완료된 후 다시 요청해 주세요." : null;
         if (problem != null) {
             back.addFlashAttribute("problems", List.of(problem));
             back.addFlashAttribute("name", title);

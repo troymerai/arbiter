@@ -17,12 +17,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 class AccountController {
 
     record JoinForm(
-            @NotBlank(message = "초대 코드를 넣어 주세요.") @Size(max = 100, message = "초대 코드가 너무 깁니다.") String code,
-            @NotBlank(message = "이메일을 넣어 주세요.") @Email(message = "이메일 모양이 아닙니다.")
+            @NotBlank(message = "초대 코드를 입력해 주세요.") @Size(max = 100, message = "초대 코드가 너무 깁니다.") String code,
+            @NotBlank(message = "이메일을 입력해 주세요.") @Email(message = "이메일 형식이 올바르지 않습니다.")
             @Size(max = 200, message = "이메일이 너무 깁니다.") String email,
-            @NotBlank(message = "이름을 넣어 주세요.") @Size(max = 40, message = "이름은 40자까지입니다.") String displayName,
-            @NotBlank(message = "비밀번호를 넣어 주세요.")
-            @Size(min = 10, max = 64, message = "비밀번호는 10자에서 64자까지입니다.") String password) {
+            @NotBlank(message = "이름을 입력해 주세요.") @Size(max = 40, message = "이름은 40자 이하로 입력해 주세요.") String displayName,
+            @NotBlank(message = "비밀번호를 입력해 주세요.")
+            @Size(min = 10, max = 64, message = "비밀번호는 10자 이상 64자 이하로 입력해 주세요.") String password) {
     }
 
     private final Invites invites;

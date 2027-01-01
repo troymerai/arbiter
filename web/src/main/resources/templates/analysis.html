@@ -1,0 +1,37 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('모의 포트폴리오 분석', 'portfolio', ~{::main})}">
+<main>
+<div class="band"><div class="w">
+  <h1 class="h20">모의 포트폴리오</h1>
+  <div class="tabs"><a th:href="@{/portfolio}">현황</a><a th:href="@{/portfolio/analysis}" aria-current="page">분석</a></div>
+  <p class="sub" th:if="${page == null}">표시할 데이터가 없습니다.</p>
+  <th:block th:if="${page != null}">
+    <p class="sub"><span class="tmp" th:if="${page.kind == 'replay'}">시뮬레이션</span> <span th:text="${page.started} + ' ~ ' + ${page.as_of}"></span></p>
+    <div class="plot"><dl th:replace="~{parts :: figs(${page.metrics}, ${page.columns[1]}, null)}"></dl>
+      <div th:replace="~{parts :: charts}"></div></div>
+  </th:block>
+</div></div>
+<div class="w" th:if="${page != null}">
+  <div class="two">
+    <div class="stack"><section th:replace="~{parts :: months}"></section>
+      <section><div class="head"><h2>수익·위험 기여도</h2><div class="key in"><span>수익 기여</span><span>위험 기여</span></div></div>
+        <ul class="rows share"><li th:each="p : ${page.parts}"><b th:text="${p[0]}"></b><span class="track" th:attr="data-value=${p[2]}"><i></i></span><span class="num" th:text="${p[2]}"></span><span
+          class="track two-th" th:attr="data-value=${p[3]}"><i></i></span><span class="num" th:text="${p[3]}"></span></li></ul>
+        <p class="soon">수익 기여는 일별 수익률의 합으로, 누적 수익률과 차이가 있습니다. 위험 기여는 포트폴리오 변동성에서 각 전략이 차지하는 비율입니다.</p></section></div>
+    <div class="stack"><section th:replace="~{parts :: metrics}"></section>
+      <section><h2>전략 간 상관관계</h2><div class="scroll"><table class="cr">
+        <thead><tr><th th:each="v, i : ${page.correlations[0]}" th:text="${v}"></th></tr></thead>
+        <tbody><tr th:each="x, at : ${page.correlations}" th:if="${at.index > 0}"><th scope="row" th:text="${x[0]}"></th><td th:each="v, i : ${x}" th:if="${i.index > 0}"
+          th:text="${i.index <= at.index ? v : ''}"></td></tr></tbody></table></div>
+        <p class="soon">1에 가까울수록 같은 방향으로 움직입니다.</p></section></div>
+  </div>
+  <div class="sides far"><th:block th:if="${#lists.size(page.months) >= 6}"><section th:replace="~{parts :: heat('years')}"></section></th:block>
+  <section><h2>성과 비교</h2><div class="scroll" tabindex="0" role="region" aria-label="성과 비교"><table class="cmp">
+    <thead><tr><th></th><th th:each="m : ${page.metrics}" th:text="${@words.head(m[0])}"></th></tr></thead>
+    <tbody><tr th:each="name, at : ${page.columns}" th:class="${at.first ? 'sum' : ''}"><th scope="row" th:text="${name}"></th><td th:each="m, i : ${page.metrics}"><span
+      th:class="${i.first ? @words.tone(m[at.index + 1]) : ''}" th:text="${m[at.index + 1]}"></span></td></tr></tbody></table></div>
+    <details><summary>연도별 수익률 보기</summary><table th:replace="~{parts :: grid('years', '연도', ${ {page.columns[0], page.columns[1], '차이'} }, ${page.years})}"></table></details></section></div>
+</div>
+<script th:src="@{/report.js}"></script>
+</main>
+</html>

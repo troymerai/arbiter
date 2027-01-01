@@ -20,12 +20,13 @@ class SecurityConfig {
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/login", "/join", "/app.css", "/error").permitAll()
+                        .requestMatchers("/login", "/join", "/app.css", "/fonts/**", "/error").permitAll()
                         .requestMatchers("/invites/**", "/ops").hasRole("TEAM")
                         .anyRequest().authenticated())
                 .formLogin(f -> f.loginPage("/login").usernameParameter("email").defaultSuccessUrl("/", true))
                 .logout(l -> l.logoutSuccessUrl("/login"))
                 .headers(h -> h.contentSecurityPolicy(c -> c.policyDirectives(
+                        // 글꼴까지 모두 이 서버의 파일만 쓴다
                         "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")))
                 .build();
     }

@@ -3,6 +3,7 @@ package com.arbiter.web;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -11,12 +12,22 @@ import java.util.Optional;
 @Component
 class Verifications {
 
-    /** ahead: 앞에 남은 검증 수. minutes: 끝날 때까지 남은 어림 시간. */
-    record Row(long id, String name, int version, String status, String stage, String verdict, boolean draft,
-               LocalDateTime createdAt, String error, boolean seen, long ahead, long minutes) {
+    /** 작업 서버(jobs/worker.py)가 적는 단계의 글자. 진행 화면에 이 순서로 보인다. */
+    static final List<String> STAGES = List.of("검증 항목 선정 중", "백테스트 전 약점 검토 중", "백테스트 실행 중",
+            "백테스트 결과 검토 중", "추가 검사 실행 중", "보고서 작성 중");
+
+    /** ahead: 앞에 남은 검증 수. minutes: 끝날 때까지 남은 어림 시간. since, gain, usual: 판결 뒤에 굴려 본 자료. */
+    record Row(long id, long strategy, String name, String text, int version, String status, String stage, String verdict,
+               boolean draft, LocalDateTime createdAt, String error, boolean seen, long ahead, long minutes, String excess,
+               String since, String gain, String usual) {
 
         public boolean moving() {
             return status.equals("queued") || status.equals("running");
+        }
+
+        /** 지금 하는 단계의 순서. 아직 시작하지 않았으면 -1이다. */
+        public int step() {
+            return status.equals("running") ? STAGES.indexOf(stage) : -1;
         }
 
         /** 회원에게 보일 멈춘 이유. 작업 PC 안의 오류 내용은 보이지 않는다. */
@@ -25,8 +36,11 @@ class Verifications {
                 return null;
             }
             return error != null && error.startsWith("명세가 맞지 않습니다") ? error
-                    : "작업 PC에서 문제가 생겨 멈췄습니다. 운영자에게 알림이 갔습니다.";
+                    : "검증 서버에 오류가 발생해 중단되었습니다. 운영자에게 알림을 보냈습니다.";
         }
+    }
+
+    record News(long id, String name, String status, String verdict, LocalDate day) {
     }
 
     record Totals(long rules, long runs, long pass, long hold, long reject) {
@@ -37,17 +51,20 @@ class Verifications {
                 SELECT coalesce(avg(extract(epoch FROM finished_at - started_at)), 240) AS seconds
                 FROM (SELECT * FROM verify_queue WHERE status = 'done' AND started_at IS NOT NULL
                       ORDER BY id DESC LIMIT 20) x)
-            SELECT q.id, s.name, s.version, q.status, q.stage, l.verdict, coalesce(l.draft, false) AS draft,
+            SELECT q.id, s.id AS strategy, s.name, s.spec ->> 'original_text' AS text, s.version, q.status, q.stage, l.verdict, coalesce(l.draft, false) AS draft,
                    q.created_at AT TIME ZONE 'Asia/Seoul' AS created_at, q.error, seen.queue_id IS NOT NULL AS seen,
                    a.ahead, ceil(CASE q.status
                        WHEN 'running' THEN greatest(usual.seconds - extract(epoch FROM now() - q.started_at), 30)
-                       ELSE usual.seconds * (a.ahead + 1) END / 60)::bigint AS minutes
+                       ELSE usual.seconds * (a.ahead + 1) END / 60)::bigint AS minutes,
+            """ + Strategies.EXCESS + """
+             AS excess, t.since, t.gain, t.usual
             FROM verify_queue q JOIN strategies s ON s.id = q.strategy_id CROSS JOIN usual
             CROSS JOIN LATERAL (SELECT count(*) AS ahead FROM verify_queue w
                                 WHERE w.id < q.id AND w.status IN ('queued', 'running')) a
             LEFT JOIN report_seen seen ON seen.queue_id = q.id
-            LEFT JOIN LATERAL (SELECT verdict, draft FROM verdict_ledger v WHERE v.queue_id = q.id
+            LEFT JOIN LATERAL (SELECT verdict, draft, page FROM verdict_ledger v WHERE v.queue_id = q.id
                                ORDER BY v.id DESC LIMIT 1) l ON true  -- 초안 뒤에 확정 판정이 더해질 수 있다
+            """ + Strategies.TRACK + """
             WHERE s.owner_id = ?""";
 
     private final JdbcClient db;
@@ -80,6 +97,16 @@ class Verifications {
                 .param(email).query(Long.class).single();
     }
 
+    /** 알림에 보이는 내 검증의 최근 결과. */
+    List<News> news(String email) {
+        return db.sql("""
+                SELECT q.id, s.name, q.status, l.verdict, (q.finished_at AT TIME ZONE 'Asia/Seoul')::date AS day
+                FROM verify_queue q JOIN strategies s ON s.id = q.strategy_id JOIN members m ON m.id = s.owner_id
+                LEFT JOIN LATERAL (SELECT verdict FROM verdict_ledger v WHERE v.queue_id = q.id ORDER BY v.id DESC LIMIT 1) l ON true
+                WHERE m.email = ? AND q.status IN ('done', 'failed') ORDER BY q.id DESC LIMIT 6""")
+                .param(email).query(News.class).list();
+    }
+
     void markSeen(long id) {
         db.sql("INSERT INTO report_seen (queue_id) VALUES (?) ON CONFLICT DO NOTHING").param(id).update();
     }
@@ -88,14 +115,6 @@ class Verifications {
     Optional<String> page(long id) {
         return db.sql("SELECT page::text FROM verdict_ledger WHERE queue_id = ? AND page IS NOT NULL ORDER BY id DESC LIMIT 1")
                 .param(id).query(String.class).optional();
-    }
-
-    /** 판결 뒤에도 굴려 본 자료가 있으면 그 전략의 번호. */
-    Optional<Long> tracked(long id) {
-        return db.sql("""
-                SELECT q.strategy_id FROM verify_queue q
-                WHERE q.id = ? AND EXISTS (SELECT 1 FROM track_pages t WHERE t.strategy_id = q.strategy_id)""")
-                .param(id).query(Long.class).optional();
     }
 
     /** 모두에게 보이는 것은 횟수뿐이다. 이름, 계열, 규칙은 낸 사람만 본다. */
