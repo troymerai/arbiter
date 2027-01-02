@@ -129,7 +129,7 @@ def report_run(spec: StrategySpec) -> str:
 def explore_forever(ideas: int | None = None, hours: float = 8) -> dict[str, int]:
     """정한 수나 시간을 채울 때까지 돌린다. 후보가 나오면 곧바로 다른 전략과 똑같이 검증해 보고서를 만든다."""
     from arbiter.jobs.verify import Verifier, pg_checkpointer, save
-    from arbiter.llm.server import GpuBusy, running
+    from arbiter.llm.server import TURN, GpuBusy, running
     from arbiter.notify import notify
 
     run_id, end = f"explore-{dt.datetime.now(KST):%Y%m%d-%H%M}", time.monotonic() + hours * 3600
@@ -142,14 +142,18 @@ def explore_forever(ideas: int | None = None, hours: float = 8) -> dict[str, int
             return (left > 0 and wrong < cfg["max_wrong_in_a_row"] and time.monotonic() < end
                     and found_this_quarter(ledger.conn) < cfg["per_quarter"])
 
+        def give_way() -> bool:
+            """맡긴 검증이 있거나 Tracer가 GPU를 기다리면 비켜 준다."""
+            return someone_waits(ledger.conn) or TURN.wanted()
+
         while more() or unreported(ledger.conn):
-            if someone_waits(ledger.conn):
+            if give_way():
                 time.sleep(cfg["busy_wait_seconds"])
                 continue
             try:
                 with running() as llm, pg_checkpointer() as saver:
                     verifier = Verifier(llm, ledger, saver)
-                    while not someone_waits(ledger.conn):
+                    while not give_way():
                         for spec in unreported(ledger.conn):
                             save(verifier(spec, report_run(spec)))
                         if not more():

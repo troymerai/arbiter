@@ -10,9 +10,11 @@ import httpx
 
 from arbiter.llm.client import LlamaServer
 from arbiter.llm.memory import die_together, trim
+from arbiter.llm.turn import Turn
 from arbiter.settings import DATA, LOGS, MODELS, load_config
 
 EXE = DATA / "tools" / "llama.cpp" / "llama-server.exe"
+TURN = Turn(DATA / "gpu-turn")  # Tracer도 이 폴더를 본다
 
 
 class GpuBusy(RuntimeError):
@@ -39,6 +41,18 @@ def command(name: str, cfg: dict) -> list[str]:
 
 @contextmanager
 def running(name: str | None = None, wait: float = 240):
+    """모델을 켜 두고 쓴다. GPU를 쓸 수 없으면 GpuBusy를 낸다. Tracer는 일을 마치는 대로 비켜 주니 조금 뒤에 다시 부른다."""
+    if not TURN.take():
+        raise GpuBusy("다른 프로그램이 GPU를 쓰고 있습니다. 끝나는 대로 이어서 합니다")
+    try:
+        with serving(name, wait) as llm:
+            yield llm
+    finally:
+        TURN.give()
+
+
+@contextmanager
+def serving(name: str | None, wait: float):
     cfg = load_config("agents.yaml")
     name = name or cfg["default_model"]
     free, need = free_vram_mib(), cfg["server"]["free_vram_mib"]

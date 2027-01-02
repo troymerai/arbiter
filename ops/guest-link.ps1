@@ -2,8 +2,10 @@
 # open은 링크가 없으면 2주짜리를 만들어 열고, 있으면 그 링크를 다시 연다. -Days를 적으면 지금부터 그만큼으로 기간을 바꾼다.
 # new는 다른 사람에게 줄 링크를 새로 만들어 연다. 앞의 링크는 그때부터 쓸 수 없다.
 # 밖에서 오는 길은 Tailscale Funnel이 내고, 웹의 8720번 문에만 닿는다. 로그인 화면이 있는 8710번은 밖에서 보이지 않는다.
+# 밖의 포트는 8443번이다. 443번은 이 PC의 Tracer 체험판이 쓴다. Funnel은 443, 8443, 10000번만 열 수 있다.
 param([ValidateSet('open', 'new', 'close', 'status')][string]$Do = 'status', [ValidateRange(1, 60)][int]$Days = 14,
-      [ValidateRange(1, 100)][int]$Daily = 10, [string]$Database = 'arbiter', [int]$Port = 8720, [string]$Note = 'D:\arbiter-data\guest-link.txt')
+      [ValidateRange(1, 100)][int]$Daily = 10, [string]$Database = 'arbiter', [int]$Port = 8720, [ValidateSet(443, 8443, 10000)][int]$Outside = 8443,
+      [string]$Note = 'D:\arbiter-data\guest-link.txt')
 $repo = Split-Path $PSScriptRoot -Parent
 $target = "http://127.0.0.1:$Port"
 $tailscale = (Get-Command tailscale -ErrorAction SilentlyContinue | Select-Object -First 1).Source
@@ -25,15 +27,15 @@ function New-Token {
 }
 function Get-Token { if (Test-Path $Note) { ((Get-Content $Note -Encoding UTF8 -TotalCount 1) -split '/g/')[-1].Trim() } }
 function Get-Page($address) { try { (Invoke-WebRequest $address -UseBasicParsing -TimeoutSec 10).StatusCode } catch { 0 } }
-# 지금 이 컴퓨터의 443번이 밖으로 이어 주는 곳. 없으면 비어 있다
+# 지금 이 컴퓨터의 $Outside번이 밖으로 이어 주는 곳. 없으면 비어 있다
 function Get-Road {
     $set = (& $tailscale serve status --json | Out-String) | ConvertFrom-Json
-    $web = $set.Web.PSObject.Properties | Where-Object { $_.Name -like '*:443' } | Select-Object -First 1
+    $web = $set.Web.PSObject.Properties | Where-Object { $_.Name -like "*:$Outside" } | Select-Object -First 1
     if ($web) { [pscustomobject]@{ To = @($web.Value.Handlers.PSObject.Properties.Value.Proxy); Public = [bool]$set.AllowFunnel.($web.Name) } }
 }
 function Close-Road {
     $road = Get-Road
-    if ($road -and $road.To -contains $target) { & $tailscale funnel --https=443 off | Out-Null }
+    if ($road -and $road.To -contains $target) { & $tailscale funnel --https=$Outside off | Out-Null }
     $road = Get-Road
     -not ($road -and $road.To -contains $target)
 }
@@ -57,7 +59,7 @@ FROM guest_links ORDER BY made_at DESC LIMIT 1;
 if ($Do -eq 'close') {
     $shut = Close-Road
     Invoke-Sql 'UPDATE guest_links SET open = false WHERE open;'
-    if (-not $shut) { Write-Error "밖으로 이어진 길을 닫지 못했습니다. 화면은 웹이 막고 있습니다. 직접 닫으려면: & '$tailscale' funnel --https=443 off"; exit 1 }
+    if (-not $shut) { Write-Error "밖으로 이어진 길을 닫지 못했습니다. 화면은 웹이 막고 있습니다. 직접 닫으려면: & '$tailscale' funnel --https=$Outside off"; exit 1 }
     Write-Output '닫았습니다. 링크를 눌러도 열리지 않습니다. 기간이 남아 있으면 open으로 같은 링크를 다시 열 수 있습니다'
     exit 0
 }
@@ -81,7 +83,7 @@ $me = (& $tailscale status --json | Out-String) | ConvertFrom-Json
 if ($me.BackendState -ne 'Running') { Write-Error 'Tailscale이 꺼져 있거나 로그인돼 있지 않습니다'; exit 1 }
 $name = $me.Self.DNSName.TrimEnd('.')
 $road = Get-Road
-if ($road -and $road.To -notcontains $target) { Write-Error 'Tailscale의 443번을 다른 일에 쓰고 있어서 덮어쓰지 않았습니다. tailscale serve status로 확인하세요'; exit 1 }
+if ($road -and $road.To -notcontains $target) { Write-Error "Tailscale의 ${Outside}번을 다른 일에 쓰고 있어서 덮어쓰지 않았습니다. tailscale serve status로 확인하세요"; exit 1 }
 
 $now = Get-Link
 $token = Get-Token
@@ -108,7 +110,7 @@ COMMIT;
         Write-Output "적어 둔 링크($Note)가 없어서 주소를 새로 만들었습니다. 전에 보낸 링크는 이제 쓸 수 없습니다"
     }
 }
-$address = "https://$name/g/$token"
+$address = "https://$name$(if ($Outside -ne 443) { ":$Outside" })/g/$token"
 [IO.File]::WriteAllText($Note, "$address`r`n")   # DB에는 해시만 있어서, 다시 볼 수 있게 저장소 밖에 적어 둔다
 
 $ok = $false
@@ -116,7 +118,7 @@ try {
     Invoke-Sql 'UPDATE guest_links SET open = (token_hash = :''hash'');' @{ hash = Get-Hash $token }
     if ((Get-Page "$target/g/$token") -ne 200) { Write-Error '링크를 만들었지만 웹이 열어 주지 않습니다'; exit 1 }
     Write-Output '밖으로 잇습니다. 처음이면 아래에 승인 주소가 나옵니다. 브라우저에서 승인하면 저절로 이어서 진행합니다'
-    & $tailscale funnel --bg --yes --https=443 $target
+    & $tailscale funnel --bg --yes --https=$Outside $target
     $road = Get-Road
     $ok = $road -and $road.Public -and $road.To -contains $target
 } finally {
@@ -133,7 +135,7 @@ Write-Output '밖에서 열리는지 확인합니다. 처음에는 몇 분 걸�
 $seen = ''
 foreach ($i in 1..36) {
     $ip = Resolve-DnsName $name -Type A -Server 1.1.1.1 -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress } | Select-Object -First 1
-    if ($ip) { $seen = & curl.exe -s -o NUL -m 20 -w '%{http_code}' --resolve "${name}:443:$($ip.IPAddress)" $address }
+    if ($ip) { $seen = & curl.exe -s -o NUL -m 20 -w '%{http_code}' --resolve "${name}:${Outside}:$($ip.IPAddress)" $address }
     if ($seen -eq '200') { break }
     Start-Sleep 5
 }

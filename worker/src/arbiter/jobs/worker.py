@@ -30,6 +30,8 @@ from arbiter.subscribers import VERDICT, Done, failed_text, listen_in_background
 BEAT_SECONDS = 60
 STALE_MINUTES = 5
 MAX_ATTEMPTS = 3
+GPU_SECONDS = 10  # GPU가 비었는지 이만큼마다 다시 본다
+GPU_TOLD_AFTER = 300  # Tracer와 번갈아 쓰느라 1~2분 기다리는 것은 늘 있는 일이다. 이보다 길어지면 운영자에게 알린다
 STANDARDS = {"gates": "gates.v1.yaml", "segments": "segments.v1.yaml", "costs": "costs.kr.yaml"}
 OWN_WORDS = ("name", "original_text", "interpretations", "rule", "equity")
 STAGE_KO = {"design": "검증 항목 선정 중", "blind_rebuttal": "백테스트 전 약점 검토 중",
@@ -195,17 +197,17 @@ def work_once(queue: Queue, verify: Callable[[StrategySpec, str, Callable[[str],
     return "done"
 
 
-def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
-    """일감이 오면 모델을 켜고, 5분 동안 일감이 없으면 꺼서 GPU를 비운다."""
+def work_forever(idle_seconds: float = 5, stay_seconds: float = 300, quiet_seconds: float = 30) -> int:
+    """일감이 오면 모델을 켜고, 5분 동안 일감이 없으면 꺼서 GPU를 비운다. Tracer가 기다리고 있으면 30초만 더 본다."""
     from arbiter.jobs.drafts import WAITING, draft_once
     from arbiter.jobs.interpret import interpret, propose
     from arbiter.jobs.trials import TrialLedger
     from arbiter.jobs.verify import Verifier, pg_checkpointer, save
     from arbiter.llm.client import Trace
-    from arbiter.llm.server import GpuBusy, running
+    from arbiter.llm.server import TURN, GpuBusy, running
     from arbiter.notify import notify
 
-    queue, listening, blocked = Queue(), listen_in_background(), False
+    queue, listening, blocked, told = Queue(), listen_in_background(), None, False
 
     def tell(done: Done) -> None:
         tell_done(queue.conn, done)
@@ -221,7 +223,7 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
                 continue
             try:
                 with running() as llm, pg_checkpointer() as saver, TrialLedger() as ledger:
-                    verifier, last, blocked = Verifier(llm, ledger, saver), time.monotonic(), False
+                    verifier, last, blocked = Verifier(llm, ledger, saver), time.monotonic(), None
 
                     def verify(spec: StrategySpec, run_id: str, stage, verifier=verifier) -> dict:
                         out = verifier(spec, run_id, stage)
@@ -231,7 +233,7 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
                     def make(text: str, answers: list[dict], run_id: str, llm=llm, ledger=ledger):
                         return propose(interpret(llm, text, answers, Trace(run_id)), text, answers, ledger)
 
-                    while time.monotonic() - last < stay_seconds:
+                    while time.monotonic() - last < (quiet_seconds if TURN.wanted() else stay_seconds):
                         queue.alive("대기 중")
                         tell_guest(queue.conn)
                         state = draft_once(queue, make) or work_once(queue, verify, tell)
@@ -241,12 +243,14 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
                         else:
                             time.sleep(idle_seconds)
             except GpuBusy as exc:  # 일감은 그대로 두고 GPU가 빌 때까지 기다린다
-                print(exc, flush=True)
                 queue.alive("GPU 대기 중")
-                if not blocked:  # 기다리는 사람은 까닭을 모르므로 운영자에게 한 번 알린다
-                    blocked = True
+                if blocked is None:
+                    print(exc, flush=True)
+                    blocked, told = time.monotonic(), False
+                if not told and time.monotonic() - blocked >= GPU_TOLD_AFTER:  # 기다리는 사람은 까닭을 모른다
+                    told = True
                     notify("맡긴 검증이 있지만 다른 프로그램이 GPU를 쓰고 있어 시작하지 못하고 있습니다.")
-                time.sleep(60)
+                time.sleep(GPU_SECONDS)
     except KeyboardInterrupt:
         return 0
     finally:

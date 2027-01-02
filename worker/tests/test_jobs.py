@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 
@@ -17,6 +18,7 @@ from arbiter.jobs import worker
 from arbiter.jobs.trials import TrialLedger
 from arbiter.jobs.verify import Verifier, pg_checkpointer, run_flow
 from arbiter.llm.server import GpuBusy
+from arbiter.llm.turn import Turn
 from arbiter.settings import REPO, pg_dsn
 from tests.fake_llm import FakeLLM
 
@@ -124,7 +126,9 @@ def test_a_job_whose_worker_keeps_dying_is_closed_and_told(web, owner):
     assert [x.short for x in told] == [f"검증 {job}번을 멈췄습니다. 작업 서버가 3번 꺼졌습니다."] and told[0].failed and state(web, job)[0] == "failed"
 
 
-def test_operator_is_told_once_while_another_program_holds_the_gpu(web, owner, monkeypatch):
+@pytest.mark.parametrize("after, times", [(300, 0), (0, 1)])
+def test_operator_is_told_once_when_another_program_keeps_the_gpu(web, owner, monkeypatch, after, times):
+    """Tracer와 번갈아 쓰느라 잠깐 기다리는 것은 알리지 않는다."""
     job, told, naps = submit(web, example("queue_test")), [], []
 
     @contextmanager
@@ -141,9 +145,33 @@ def test_operator_is_told_once_while_another_program_holds_the_gpu(web, owner, m
     monkeypatch.setattr("arbiter.llm.server.running", busy)
     monkeypatch.setattr("arbiter.notify.notify", told.append)
     monkeypatch.setattr(worker, "listen_in_background", threading.Event)
+    monkeypatch.setattr(worker, "GPU_TOLD_AFTER", after)
     monkeypatch.setattr(worker.time, "sleep", nap)
     assert worker.work_forever() == 0
-    assert naps == [60, 60, 60] and [t for t in told if "GPU" in t] == told[-1:] and state(web, job)[0] == "queued"
+    assert naps == [worker.GPU_SECONDS] * 3 and len([t for t in told if "GPU" in t]) == times and state(web, job)[0] == "queued"
+
+
+@pytest.mark.parametrize("waiting", [True, False])
+def test_gpu_is_given_up_early_when_tracer_waits(web, owner, monkeypatch, tmp_path, waiting):
+    submit(web, {"spec_version": "1"})  # 명세가 틀려 바로 끝나는 일감
+    turn, tracer, held = Turn(tmp_path), Turn(tmp_path, "tracer"), []
+
+    @contextmanager
+    def running():
+        begin = time.monotonic()
+        assert turn.take() and (not waiting or not tracer.take())
+        yield None
+        turn.give()
+        held.append(time.monotonic() - begin)
+        raise KeyboardInterrupt
+
+    monkeypatch.setenv("ARBITER_DB", "arbiter_test")
+    monkeypatch.setattr("arbiter.llm.server.running", running)
+    monkeypatch.setattr("arbiter.llm.server.TURN", turn)
+    monkeypatch.setattr("arbiter.notify.notify", lambda text: True)
+    monkeypatch.setattr(worker, "listen_in_background", threading.Event)
+    assert worker.work_forever(idle_seconds=0.05, stay_seconds=2, quiet_seconds=0.3) == 0
+    assert held[0] < 1.5 if waiting else held[0] >= 2
 
 
 def test_bad_spec_fails_at_once_and_errors_stop_after_three_tries(web, owner):
