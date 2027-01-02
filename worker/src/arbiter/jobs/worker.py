@@ -25,7 +25,7 @@ from arbiter.contracts import StrategySpec, VerdictReport
 from arbiter.family import with_family
 from arbiter.jobs.report_page import make_page
 from arbiter.settings import load_config, pg_dsn, redact
-from arbiter.subscribers import VERDICT, Done, failed_text, listen_in_background, tell_done, verdict_text
+from arbiter.subscribers import VERDICT, Done, failed_text, listen_in_background, tell_done, tell_guest, verdict_text
 
 BEAT_SECONDS = 60
 STALE_MINUTES = 5
@@ -203,8 +203,9 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
     from arbiter.jobs.verify import Verifier, pg_checkpointer, save
     from arbiter.llm.client import Trace
     from arbiter.llm.server import GpuBusy, running
+    from arbiter.notify import notify
 
-    queue, listening = Queue(), listen_in_background()
+    queue, listening, blocked = Queue(), listen_in_background(), False
 
     def tell(done: Done) -> None:
         tell_done(queue.conn, done)
@@ -214,12 +215,13 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
     try:
         while True:
             queue.alive("대기 중")
+            tell_guest(queue.conn)
             if not queue.conn.execute(waiting).fetchone()[0]:
                 time.sleep(idle_seconds)
                 continue
             try:
                 with running() as llm, pg_checkpointer() as saver, TrialLedger() as ledger:
-                    verifier, last = Verifier(llm, ledger, saver), time.monotonic()
+                    verifier, last, blocked = Verifier(llm, ledger, saver), time.monotonic(), False
 
                     def verify(spec: StrategySpec, run_id: str, stage, verifier=verifier) -> dict:
                         out = verifier(spec, run_id, stage)
@@ -231,6 +233,7 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
 
                     while time.monotonic() - last < stay_seconds:
                         queue.alive("대기 중")
+                        tell_guest(queue.conn)
                         state = draft_once(queue, make) or work_once(queue, verify, tell)
                         if state:
                             print(json.dumps({"state": state}, ensure_ascii=False), flush=True)
@@ -240,6 +243,9 @@ def work_forever(idle_seconds: float = 5, stay_seconds: float = 300) -> int:
             except GpuBusy as exc:  # 일감은 그대로 두고 GPU가 빌 때까지 기다린다
                 print(exc, flush=True)
                 queue.alive("GPU 대기 중")
+                if not blocked:  # 기다리는 사람은 까닭을 모르므로 운영자에게 한 번 알린다
+                    blocked = True
+                    notify("맡긴 검증이 있지만 다른 프로그램이 GPU를 쓰고 있어 시작하지 못하고 있습니다.")
                 time.sleep(60)
     except KeyboardInterrupt:
         return 0

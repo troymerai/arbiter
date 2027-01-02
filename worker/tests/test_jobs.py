@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import random
+import threading
 import uuid
+from contextlib import contextmanager
 
 import psycopg
 import pytest
@@ -14,6 +16,7 @@ from arbiter.agents.graph import Flow
 from arbiter.jobs import worker
 from arbiter.jobs.trials import TrialLedger
 from arbiter.jobs.verify import Verifier, pg_checkpointer, run_flow
+from arbiter.llm.server import GpuBusy
 from arbiter.settings import REPO, pg_dsn
 from tests.fake_llm import FakeLLM
 
@@ -119,6 +122,28 @@ def test_a_job_whose_worker_keeps_dying_is_closed_and_told(web, owner):
     queue = worker.Queue(DSN, "w")
     assert worker.work_once(queue, None, told.append) is None and worker.work_once(queue, None, told.append) is None
     assert [x.short for x in told] == [f"검증 {job}번을 멈췄습니다. 작업 서버가 3번 꺼졌습니다."] and told[0].failed and state(web, job)[0] == "failed"
+
+
+def test_operator_is_told_once_while_another_program_holds_the_gpu(web, owner, monkeypatch):
+    job, told, naps = submit(web, example("queue_test")), [], []
+
+    @contextmanager
+    def busy():
+        raise GpuBusy("GPU 메모리가 모자랍니다")
+        yield
+
+    def nap(seconds):
+        naps.append(seconds)
+        if len(naps) == 3:
+            raise KeyboardInterrupt
+
+    monkeypatch.setenv("ARBITER_DB", "arbiter_test")
+    monkeypatch.setattr("arbiter.llm.server.running", busy)
+    monkeypatch.setattr("arbiter.notify.notify", told.append)
+    monkeypatch.setattr(worker, "listen_in_background", threading.Event)
+    monkeypatch.setattr(worker.time, "sleep", nap)
+    assert worker.work_forever() == 0
+    assert naps == [60, 60, 60] and [t for t in told if "GPU" in t] == told[-1:] and state(web, job)[0] == "queued"
 
 
 def test_bad_spec_fails_at_once_and_errors_stop_after_three_tries(web, owner):

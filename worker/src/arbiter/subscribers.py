@@ -109,6 +109,22 @@ def tell_done(conn, done: Done) -> None:
         notify.notify(done.short)
 
 
+def tell_guest(conn) -> None:
+    """한 사람 전용 링크에서 일어난 일을 운영자에게 알린다. 손님이 적은 글이나 전략 이름은 넣지 않는다."""
+    if conn.execute("SELECT to_regclass('guest_links')").fetchone()[0] is None:
+        return
+    for (job,) in conn.execute(
+            "UPDATE guest_links g SET told_job = q.id FROM (SELECT s.owner_id, max(q.id) AS id FROM verify_queue q "
+            "JOIN strategies s ON s.id = q.strategy_id GROUP BY 1) q WHERE q.owner_id = g.member_id AND q.id > g.told_job "
+            "RETURNING q.id").fetchall():
+        notify.notify(f"손님이 검증을 맡겼습니다. 검증 {job}번입니다.")
+    if conn.execute("UPDATE guest_links SET told_first = true WHERE first_at IS NOT NULL AND NOT told_first").rowcount:
+        notify.notify("손님이 전용 링크로 처음 들어왔습니다.")
+    if conn.execute("UPDATE guest_links SET told_end = true WHERE open AND until < now() AND NOT told_end").rowcount:
+        notify.notify("전용 링크의 기간이 끝나 손님이 더 들어올 수 없습니다. "
+                      "ops\\guest-link.ps1 close로 밖으로 이어진 길도 닫아 주세요.")
+
+
 # ---- 잇기와 끊기
 
 

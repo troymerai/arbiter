@@ -154,3 +154,42 @@ def test_names_cannot_break_the_message():
     text = subscribers.verdict_text("<b>A&B</b>", "hold", "비교 기준보다 <5%p" + "가" * 900, 4)
     assert "&lt;b&gt;A&amp;B&lt;/b&gt;" in text and "벤치마크보다 &lt;5%p" in text and len(text) < 1000
     assert "<b>보류</b>" in text and "&lt;i&gt;" in subscribers.failed_text("<i>")
+
+
+class TestGuest:
+    pytestmark = db
+
+    @pytest.fixture
+    def owner(self, conn):
+        with psycopg.connect(pg_dsn("arbiter_owner", "arbiter_test"), autocommit=True) as one:
+            yield one
+
+    def test_operator_hears_once_about_each_thing_the_guest_did(self, web, conn, owner, sent):  # noqa: F811
+        subscribers.tell_guest(conn)  # 다른 시험이 남긴 손님
+        sent.clear()
+        job = submit(web, example("momentum"))
+        one = conn.execute("SELECT s.owner_id FROM verify_queue q JOIN strategies s ON s.id = q.strategy_id WHERE q.id = %s",
+                           (job,)).fetchone()[0]
+        owner.execute("INSERT INTO guest_links (member_id, token_hash, until, daily, open, told_job) "
+                      "VALUES (%s, %s, now() + interval '1 day', 5, true, %s)", (one, uuid.uuid4().hex, job))
+        submit(web, example("momentum"))  # 회원이 맡긴 것은 알리지 않는다
+        subscribers.tell_guest(conn)
+        assert sent == []
+        web.execute("UPDATE guest_links SET first_at = now() WHERE member_id = %s", (one,))
+        subscribers.tell_guest(conn)
+        assert [text for _, text in sent] == ["손님이 전용 링크로 처음 들어왔습니다."] and sent[0][0] == "1"
+        owner.execute("UPDATE guest_links SET told_job = 0 WHERE member_id = %s", (one,))
+        subscribers.tell_guest(conn)
+        assert sent[1][1] == f"손님이 검증을 맡겼습니다. 검증 {job}번입니다."
+        owner.execute("UPDATE guest_links SET until = now() - interval '1 minute' WHERE member_id = %s", (one,))
+        subscribers.tell_guest(conn)
+        assert "기간이 끝나" in sent[2][1] and "\\guest-link.ps1 close" in sent[2][1]
+        subscribers.tell_guest(conn)
+        assert len(sent) == 3 and not any(example("momentum")["name"] in text for _, text in sent)
+
+    @pytest.mark.parametrize("sql", ["UPDATE guest_links SET until = now() + interval '1 year'", "UPDATE guest_links SET open = true",
+                                     "DELETE FROM guest_links", "INSERT INTO guest_links (member_id, token_hash, until, daily) VALUES (1, 'x', now(), 1)"])
+    def test_only_the_owner_opens_or_extends_the_link(self, web, conn, sql):  # noqa: F811
+        for who in (web, conn):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                who.execute(sql)
