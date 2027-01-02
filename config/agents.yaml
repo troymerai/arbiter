@@ -3,15 +3,13 @@ version: 1
 default_model: qwen4-gsq-iq3xxs
 # temperature: 모델이 권하는 1.0에서는 작게 압축한 판이 엉뚱한 외국어 낱말을 섞었다. 허점을 찾는 1차 반박만 0.6, 나머지는 0.3
 agents:
-  design:            {effort: low,  temperature: 0.3, prompt: design.v2.md,            max_tokens: 6000}
-  blind_rebuttal:    {effort: high, temperature: 0.6, prompt: blind_rebuttal.v2.md,    max_tokens: 12000}
-  informed_rebuttal: {effort: high, temperature: 0.3, prompt: informed_rebuttal.v2.md, max_tokens: 12000}
+  design:            {effort: low,  temperature: 0.3, prompt: design.v3.md,            max_tokens: 6000}
+  blind_rebuttal:    {effort: high, temperature: 0.6, prompt: blind_rebuttal.v3.md,    max_tokens: 12000}
+  informed_rebuttal: {effort: high, temperature: 0.3, prompt: informed_rebuttal.v3.md, max_tokens: 12000}
   verdict:           {effort: low,  temperature: 0.3, prompt: verdict.v3.md,           max_tokens: 8000}
   interpret:         {effort: low,  temperature: 0.3, prompt: interpret.v3.md,         max_tokens: 6000}
   explore:           {effort: high, temperature: 0.8, prompt: explore.v1.md,           max_tokens: 12000}
 limits:
-  extra_check_rounds: 2      # 2차 반박이 추가 검증을 요청할 수 있는 횟수
-  checks_per_request: 3
   json_attempts: 2
   report_rewrites: 2
 server:

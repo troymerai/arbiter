@@ -16,7 +16,7 @@ GOOD = {
     "informed_rebuttal": {"findings": [
         {"rebuttal_id": "b1", "status": "refuted", "finding": "내린 달의 초과 성과는 {{check.regime_split.down_excess}}였다"},
         {"rebuttal_id": "b2", "status": "open", "finding": "아직 알 수 없다"}],
-        "new_rebuttals": [], "request_checks": ["delisting_zero", "peek_2026"]},
+        "new_rebuttals": []},
     "verdict": {"headline": "판정 이유를 관문으로 설명한다", "reasons": ["비용을 빼면 연 {{confirm.base.excess_cagr}} 차이였다"],
                 "strongest_rebuttal": "한 장세에 기댄다는 반박"},
 }

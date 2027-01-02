@@ -1,7 +1,8 @@
-"""검증 하나의 순서. 검증 설계 → 1차 반박(결과 없이) → 백테스트 → 2차 반박 ⇄ 추가 검사 → 판결.
+"""검증 하나의 순서. 검증 설계 → 1차 반박(결과 없이) → 백테스트와 모든 검사 → 2차 반박 → 판결.
 
 각 에이전트가 볼 수 있는 것은 View로 정한다. LangGraph가 그 칸만 넘겨주므로,
 1차 반박에는 백테스트 결과가, 2차 반박에는 봉인 구간이 들어갈 길이 없다.
+의심마다 어느 검사로 확인하고 결론이 무엇인지는 코드가 정한다. 에이전트는 그 까닭을 설명한다.
 """
 
 from __future__ import annotations
@@ -19,9 +20,10 @@ from langgraph.graph import END, START, StateGraph
 from arbiter.agents import report_text as rt
 from arbiter.agents.backtester import Backtester
 from arbiter.agents.flip import flip_conditions
+from arbiter.agents.losing import losing_reasons, lost
 from arbiter.agents.polish import honest_quotes, polish
 from arbiter.agents.shapes import (
-    DEFAULT_CHECK,
+    CHECKS_FOR,
     ENGINE_PREVENTS,
     WEAKNESS_KO,
     BlindRebuttal,
@@ -43,10 +45,6 @@ SOUNDS_LIKE = {"pass": re.compile(r"통과(?!하지|를? ?못|엔 못| 실패|�
 MAX_DROPPED = 3  # 규칙을 어긴 문장이 이보다 많으면 빼지 않고 다시 쓰게 한다
 
 
-def _merge(a: dict, b: dict) -> dict:
-    return a | b
-
-
 class State(TypedDict, total=False):
     run_id: str
     spec: dict
@@ -56,9 +54,7 @@ class State(TypedDict, total=False):
     blind: dict
     rebuttals: list[dict]
     result: dict
-    checks: Annotated[dict, _merge]
-    requested: list[str]
-    rounds: int
+    checks: dict
     report: dict
     failures: Annotated[list[str], lambda a, b: a + b]
 
@@ -78,24 +74,16 @@ class BlindView(TypedDict):       # 백테스트 결과와 시도 횟수 없음
 class BacktestView(TypedDict):
     spec: dict
     trial_count: int
-    design: list[dict]
-    rebuttals: list[dict]
 
 
 class InformedView(TypedDict):    # 봉인 구간 없음
     run_id: str
     spec: dict
     method: str
+    design: list[dict]
     rebuttals: list[dict]
     result: dict
     checks: dict
-    rounds: int
-
-
-class CheckView(TypedDict):
-    spec: dict
-    requested: list[str]
-    rounds: int
 
 
 class VerdictView(TypedDict):
@@ -164,6 +152,7 @@ def _show_gates(result: dict) -> str:
                      for g in result["gates"])
 
 
+KEPT = "원문은 호출 기록에 있다."
 MOOT = "기본 규칙부터 비교 기준보다 덜 벌어서, 이 검사로는 알 수 없다."
 
 
@@ -186,22 +175,39 @@ def _show_checks(checks: dict) -> str:
                      for c in checks.values()) or "- 없음"
 
 
-def settle(status: str, check: str | None, checks: dict, finding: str = "") -> str:
-    """에이전트는 의심을 거둘 때 근거가 있어야 한다. 근거는 코드가 돌린 검사다."""
-    if check in checks and checks[check].get("moot"):
-        return "open"
+def settle(status: str, checks: dict, finding: str) -> str:
+    """짝지을 검사가 없는 의심은 에이전트가 정한다. 거두려면 의심스럽지 않은 검사를 근거로 들어야 한다."""
     if status != "refuted":
         return status
-    if check is None:  # 짝지은 검사가 없으면, 인용한 검사 가운데 의심스러운 것이 없어야 한다
-        used = {k.split(".")[1] for k in rt.cited(finding) if k.startswith("check.")} & checks.keys()
-        return "refuted" if used and not any(checks[k]["suspicious"] for k in used) else "open"
-    if check not in checks or checks[check].get("moot"):
-        return "open"
-    return "confirmed" if checks[check]["suspicious"] else "refuted"
+    used = {k.split(".")[1] for k in rt.cited(finding) if k.startswith("check.")} & checks.keys()
+    return "refuted" if used and not any(checks[k]["suspicious"] for k in used) else "open"
 
 
 def pick_check(weakness: str, check: str | None) -> str | None:
-    return check if check in CATALOG else DEFAULT_CHECK.get(weakness)
+    """의심의 유형에 맞는 검사. 에이전트가 유형과 상관없는 검사를 골랐으면 맞는 것으로 바꾼다."""
+    fit = CHECKS_FOR.get(weakness, ())
+    return check if check in fit else fit[0] if fit else None
+
+
+TUNED = "제출할 때 과거 성과를 보며 규칙을 고쳤다고 적었다. 새로 쌓이는 자료로만 다시 확인할 수 있다."
+
+
+def conclude(r: dict, spec: dict, checks: dict) -> str | None:
+    """코드가 정할 수 있는 의심의 결론. 짝지은 검사가 없어 에이전트가 정해야 하면 None이다."""
+    if spec["tuned_on_past_results"] and r["weakness"] in ("selection", "post_hoc_rule"):
+        return "confirmed"
+    if r["check"] not in checks:
+        return None
+    c = checks[r["check"]]
+    return "open" if c.get("moot") else "confirmed" if c["suspicious"] else "refuted"
+
+
+def explain(r: dict, spec: dict, checks: dict) -> str:
+    """코드가 정한 결론의 까닭. 에이전트가 답을 빠뜨렸거나 결론과 다르게 적었을 때 쓴다."""
+    if spec["tuned_on_past_results"] and r["weakness"] in ("selection", "post_hoc_rule"):
+        return TUNED
+    c = checks[r["check"]]
+    return MOOT if c.get("moot") else f"검사 결과가 {check_state(c)}으로 나왔다. {check_line(c)}"
 
 
 @dataclass
@@ -249,8 +255,10 @@ class Flow:
             """보고서에 그대로 실리는 글이다. 외국 단어나 근거 없는 숫자가 든 문장은 뺀다."""
             return rt.salvage(text, {}, allowed, WEAKNESS_KO[weakness])
 
+        # 제출된 검증 방법의 잘못은 우리 엔진의 검사로 확인할 수 없다
         rows = [dict(rebuttal_id=f"b{i + 1}", stage="blind", weakness=d.weakness.value, claim=clean(d.evidence, d.weakness),
-                     predicted_symptom="", check=None, status="open", finding="") for i, d in enumerate(out.defects)]
+                     predicted_symptom="", check=None if s.get("method") else pick_check(d.weakness.value, None),
+                     status="open", finding="") for i, d in enumerate(out.defects)]
         rows += [dict(rebuttal_id=f"b{len(rows) + i + 1}", stage="blind", weakness=c.weakness.value,
                       claim=clean(c.claim, c.weakness),
                       predicted_symptom=c.predicted_symptom, check=pick_check(c.weakness.value, c.check),
@@ -258,76 +266,56 @@ class Flow:
         return {"blind": out.model_dump(mode="json"), "rebuttals": rows, "failures": notes}
 
     def backtest(self, s: BacktestView) -> dict:
+        """검사는 모두 더해도 몇 초라서 처음부터 다 돌린다. 같은 전략은 언제나 같은 검사를 받는다."""
         spec = StrategySpec.model_validate(s["spec"])
         result = self.backtester.evaluate(spec, s.get("trial_count", 1))
-        names = [c["check"] for c in s["design"]] + [r["check"] for r in s["rebuttals"] if r["check"]]
-        return {"result": result.model_dump(mode="json"), "checks": self._checks(spec, names), "rounds": 0}
-
-    def _checks(self, spec: StrategySpec, names: list[str]) -> dict:
-        return {k: dict(name=v.name, suspicious=bool(v.suspicious), summary=v.summary, numbers=v.numbers, moot=v.moot)
-                for k, v in self.backtester.checks(spec, names).items()}
+        checks = {k: dict(name=v.name, suspicious=bool(v.suspicious), summary=v.summary, numbers=v.numbers, moot=v.moot)
+                  for k, v in self.backtester.checks(spec, list(CATALOG)).items()}
+        return {"result": result.model_dump(mode="json"), "checks": checks}
 
     def informed_rebuttal(self, s: InformedView) -> dict:
-        numbers = number_table(s["result"], s["checks"])
-        done = s["rounds"]
-        left = self.cfg["limits"]["extra_check_rounds"] - done
+        spec, checks = s["spec"], s["checks"]
+        numbers = number_table(s["result"], checks)
+        fixed = {r["rebuttal_id"]: conclude(r, spec, checks) for r in s["rebuttals"]}
+        doubts = [{k: r[k] for k in ("rebuttal_id", "weakness", "claim", "predicted_symptom", "check")}
+                  | {"결론": fixed[r["rebuttal_id"]] or "네가 정한다"} for r in s["rebuttals"]]
         user = "\n\n".join([
-            describe_spec(s["spec"], s.get("method", "")),
-            "앞서 나온 반박:\n" + json.dumps([{k: r[k] for k in ("rebuttal_id", "weakness", "claim", "predicted_symptom",
-                                                          "check", "status")} for r in s["rebuttals"]],
-                                      ensure_ascii=False, indent=1),
-            "관문:\n" + _show_gates(s["result"]), "돌린 검사:\n" + _show_checks(s["checks"]),
-            "숫자 (ID = 값):\n" + _show_numbers(numbers), f"추가 검증을 요청할 수 있는 횟수: {left}번"])
+            describe_spec(spec, s.get("method", "")), "앞서 나온 반박:\n" + json.dumps(doubts, ensure_ascii=False, indent=1),
+            "결과를 보기 전에 특히 보자고 한 검사:\n" + "\n".join(f"- {d['check']}: {d['why']}" for d in s["design"]),
+            "관문:\n" + _show_gates(s["result"]), "돌린 검사:\n" + _show_checks(checks),
+            "숫자 (ID = 값):\n" + _show_numbers(numbers)])
         try:
-            out = self._ask(s["run_id"], "informed_rebuttal", user, InformedRebuttal, checks=_check_list(),
-                            market_rules=prompt("market_rules.md"),
+            out = self._ask(s["run_id"], "informed_rebuttal", user, InformedRebuttal, market_rules=prompt("market_rules.md"),
                             weaknesses="\n".join(f"   - {k}: {v}" for k, v in WEAKNESS_KO.items()
                                                  if k not in ENGINE_PREVENTS))
-        except LLMFailure as exc:
-            return {"requested": [], "failures": [str(exc)]}
+            failures = []
+        except LLMFailure as exc:  # 답이 없어도 검사가 정한 결론은 남는다
+            out, failures = InformedRebuttal(), [str(exc)]
         found = {f.rebuttal_id: f for f in out.findings}
-        spec_text = json.dumps(s["spec"], ensure_ascii=False)
+        spec_text = json.dumps(spec, ensure_ascii=False)
         allowed, percents = rt.allowed_numbers(spec_text, user), rt.percent_only(spec_text, user)
         rows = []
         for r in s["rebuttals"]:
-            f = found.get(r["rebuttal_id"])
-            if not f and r["status"] == "open" and r["check"] in s["checks"]:  # 답을 빠뜨려도 검사는 돌았다
-                c = s["checks"][r["check"]]
-                rows.append(r | {"status": settle("refuted", r["check"], s["checks"]),
-                                 "finding": MOOT if c.get("moot") else check_line(c)})
-                continue
-            status = settle(f.status, r["check"], s["checks"], f.finding) if f else r["status"]
-            text = f.finding if f else r["finding"]
-            if f:
-                measured = check_line(s["checks"][r["check"]]) if r["check"] in s["checks"] else "원문은 호출 기록에 있다."
-                text = rt.salvage(rt.with_percent(text, percents), numbers, allowed, measured)
-                if s["checks"].get(r["check"], {}).get("moot"):
-                    text = MOOT
-                elif status == "confirmed" != f.status:  # 에이전트의 말과 검사가 다르면 검사를 적는다
-                    text = f"검사 결과가 의심스러움으로 나왔다. {measured}"
-                elif status == "open" != f.status:
+            f, status = found.get(r["rebuttal_id"]), fixed[r["rebuttal_id"]]
+            if status is None:
+                status = settle(f.status, checks, f.finding) if f else "open"
+                text = rt.salvage(rt.with_percent(f.finding, percents), numbers, allowed, KEPT) if f else ""
+                if f and status != f.status:
                     text += " 다만 이를 뒷받침할 검사가 없어 아직 모름으로 둔다."
-            rows.append(r | {"status": status, "finding": rt.fill(text, numbers) if text else ""})
+            else:
+                text = explain(r, spec, checks)
+                if f and f.status == status and text != MOOT:
+                    text = rt.salvage(rt.with_percent(f.finding, percents), numbers, allowed, text)
+            rows.append(r | {"status": status, "finding": rt.fill(text, numbers)})
         fresh = [n for n in out.new_rebuttals if n.weakness not in {r["weakness"] for r in rows}]
-        base = len([r for r in rows if r["stage"] == "informed"])
-        for i, n in enumerate(fresh[: max(2 - base, 0)]):
-            check = pick_check(n.weakness, n.check)
-            status = settle("refuted", check, s["checks"]) if check in s["checks"] else "open"
-            finding = "" if left > 0 else "더 요청할 수 있는 검사 횟수를 다 써서 확인하지 못했다."
-            if check in s["checks"]:
-                finding = MOOT if s["checks"][check].get("moot") else check_line(s["checks"][check])
-            claim = rt.salvage(n.claim, numbers, allowed, "원문은 호출 기록에 있다.")
-            rows.append(dict(rebuttal_id=f"i{base + i + 1}", stage="informed", weakness=n.weakness,
-                             claim=rt.fill(claim, numbers), predicted_symptom=rt.ID.sub("", n.predicted_symptom),
-                             check=check, status=status, finding=finding))
-        want = [*out.request_checks, *[r["check"] for r in rows if r["status"] == "open" and r["check"]]]
-        want = [w for w in dict.fromkeys(want) if w in CATALOG and w not in s["checks"]]
-        want = want[: self.cfg["limits"]["checks_per_request"]] if left > 0 else []
-        return {"rebuttals": rows, "requested": want}
-
-    def extra_checks(self, s: CheckView) -> dict:
-        spec = StrategySpec.model_validate(s["spec"])
-        return {"checks": self._checks(spec, s["requested"]), "rounds": s["rounds"] + 1, "requested": []}
+        for i, n in enumerate(fresh[:2]):
+            claim = rt.salvage(n.claim, numbers, allowed, KEPT)
+            row = dict(rebuttal_id=f"i{i + 1}", stage="informed", weakness=n.weakness, claim=rt.fill(claim, numbers),
+                       predicted_symptom=rt.ID.sub("", n.predicted_symptom), check=pick_check(n.weakness, n.check))
+            status = conclude(row, spec, checks)
+            rows.append(row | {"status": status or "open", "finding": explain(row, spec, checks) if status else
+                               "이를 확인할 검사가 없어 아직 모름으로 둔다."})
+        return {"rebuttals": rows, "failures": failures}
 
     def verdict(self, s: VerdictView) -> dict:
         result = BacktestResult.model_validate(s["result"])
@@ -341,7 +329,8 @@ class Flow:
                                     detail="과거 성과를 보며 고친 규칙이라 봉인 구간도 이미 본 것으로 친다"))
         verdict = decide(gates)  # 판정은 코드가 정한다. 반박은 통과를 보류로 낮출 수만 있다
         numbers = number_table(s["result"], s["checks"])
-        text, failures = self._write(s, verdict, gates, numbers)
+        sure = losing_reasons(result, gates, numbers) if lost(result) else []
+        text, failures = self._write(s, verdict, gates, numbers, sure)
         wrote = [s["spec"]["original_text"], *s["spec"]["interpretations"], OUR_METHOD]
         neat = lambda t: polish(honest_quotes(t, *wrote))  # noqa: E731
         rebuttals = [Rebuttal.model_validate(r | {"claim": neat(r["claim"]), "finding": neat(r["finding"])})
@@ -362,13 +351,17 @@ class Flow:
         return {"report": report.model_dump(mode="json"), "failures": failures}
 
     def _write(self, s: VerdictView, verdict: str, gates: list[GateResult],
-               numbers: dict[str, float]) -> tuple[VerdictText, list[str]]:
+               numbers: dict[str, float], sure: list[str]) -> tuple[VerdictText, list[str]]:
         shown = "\n".join(f"- {g.gate}: {g.outcome} ({rt.gate_line(g.gate, g.value, g.threshold, g.detail)})" for g in gates)
         found_first = sorted(s["rebuttals"], key=lambda r: list(STATUS_KO).index(r["status"]))
         rebuttals = "\n".join(f"- [{STATUS_KO[r['status']]}] {WEAKNESS_KO.get(r['weakness'], r['weakness'])}: {r['claim']}"
                               f" / 확인: {r['finding'] or '없음'}" for r in found_first) or "- 없음"
         user = "\n\n".join([describe_spec(s["spec"]), "관문:\n" + shown, "반박:\n" + rebuttals,
                             "돌린 검사:\n" + _show_checks(s["checks"]), "숫자 (ID = 값):\n" + _show_numbers(numbers)])
+        if sure:
+            user += ("\n\n이 전략은 비교 기준보다 덜 벌었다. 이득이 있었는데 사라진 것처럼 쓰지 않는다. "
+                     "reasons는 코드가 아래처럼 정했다. headline과 strongest_rebuttal을 이와 어긋나지 않게 쓴다.\n"
+                     + "\n".join(f"- {x}" for x in sure))
         sources = [json.dumps(s["spec"], ensure_ascii=False), shown, _check_list(), prompt("market_rules.md"),
                    *[f"{c['summary']} {c['numbers'].get('draws', '')}" for c in s["checks"].values()]]
         allowed, percents = rt.allowed_numbers(*sources), rt.percent_only(*sources)
@@ -381,36 +374,37 @@ class Flow:
             except LLMFailure as exc:
                 issues.append(str(exc))
                 break
-            out = VerdictText(headline=tidy(out.headline), reasons=[tidy(x) for x in out.reasons],
+            out = VerdictText(headline=tidy(out.headline), reasons=sure or [tidy(x) for x in out.reasons],
                               strongest_rebuttal=tidy(out.strongest_rebuttal))
-            found = [p for t in (out.headline, *out.reasons, out.strongest_rebuttal)
+            found = [p for t in (out.headline, *([] if sure else out.reasons), out.strongest_rebuttal)
                      for p in rt.problems(t, numbers, allowed)]
             wrong = [k for k, v in SOUNDS_LIKE.items() if k != verdict and v.search(out.headline)]
             if wrong:
                 found.append(f"headline이 판정({VERDICT_KO[verdict]})과 다르게 들린다")
             elif only_a_label(out.headline, s["spec"]["name"]):
-                out.headline = self._plain(verdict, gates, []).headline
+                out.headline = self._plain(verdict, gates, [], sure).headline
             if not found:
                 return out, issues
             issues.append("verdict: " + " / ".join(dict.fromkeys(found)))
-            if not wrong and (kept := self._drop_bad_sentences(out, numbers, allowed)):
+            if not wrong and (kept := self._drop_bad_sentences(out, numbers, allowed, sure)):
                 return kept, [*issues, "verdict: 규칙을 어긴 문장만 뺐다"]
             ask_text = f"{user}\n\n[앞서 쓴 글의 문제: {' / '.join(dict.fromkeys(found))}. 고쳐서 처음부터 다시 쓴다.]"
-        return self._plain(verdict, gates, s["rebuttals"]), [*issues, "verdict: 정해진 문장으로 대신함"]
+        return self._plain(verdict, gates, s["rebuttals"], sure), [*issues, "verdict: 정해진 문장으로 대신함"]
 
     @staticmethod
-    def _drop_bad_sentences(out: VerdictText, numbers: dict[str, float], allowed: set[str]) -> VerdictText | None:
-        """어긴 문장이 몇 개뿐이고 나머지로 뜻이 통하면 그 문장만 뺀다."""
-        parts = [out.headline, *out.reasons, out.strongest_rebuttal]
+    def _drop_bad_sentences(out: VerdictText, numbers: dict[str, float], allowed: set[str],
+                            sure: list[str]) -> VerdictText | None:
+        """어긴 문장이 몇 개뿐이고 나머지로 뜻이 통하면 그 문장만 뺀다. 코드가 정한 이유(sure)는 그대로 둔다."""
+        parts = [out.headline, *([] if sure else out.reasons), out.strongest_rebuttal]
         bad = sum(bool(rt.problems(s, numbers, allowed)) for t in parts for s in rt.SENTENCE.split(t))
-        reasons = [x for t in out.reasons if (x := rt.salvage(t, numbers, allowed, ""))]
+        reasons = sure or [x for t in out.reasons if (x := rt.salvage(t, numbers, allowed, ""))]
         headline, strongest = (rt.salvage(t, numbers, allowed, "") for t in (out.headline, out.strongest_rebuttal))
-        if bad > MAX_DROPPED or len(reasons) < 2 or not (headline and strongest):
+        if bad > MAX_DROPPED or (len(reasons) < 2 and not sure) or not (headline and strongest):
             return None
         return VerdictText(headline=headline, reasons=reasons, strongest_rebuttal=strongest)
 
     @staticmethod
-    def _plain(verdict: str, gates: list[GateResult], rebuttals: list[dict]) -> VerdictText:
+    def _plain(verdict: str, gates: list[GateResult], rebuttals: list[dict], sure: list[str]) -> VerdictText:
         """모델이 규칙을 끝내 지키지 못하면 코드가 관문 설명을 그대로 옮긴다."""
         failed = [g for g in gates if g.outcome in (GateOutcome.hold, GateOutcome.rejected)]
         names = ", ".join(rt.NAMES.get(g.gate, g.gate) for g in failed[:3]) + (" 등" if len(failed) > 3 else "")
@@ -420,7 +414,8 @@ class Flow:
         worst = next((r for r in rebuttals if r["status"] != "refuted"), rebuttals[0] if rebuttals else None)
         return VerdictText(
             headline=ending[verdict],
-            reasons=[rt.gate_line(g.gate, g.value, g.threshold, g.detail) for g in failed][:5] or ["관문을 모두 넘었다"],
+            reasons=(sure or [rt.gate_line(g.gate, g.value, g.threshold, g.detail) for g in failed][:5]
+                     or ["관문을 모두 넘었다"]),
             strongest_rebuttal=worst["claim"] if worst else "남은 반박이 없다")
 
     def build(self, checkpointer=None):
@@ -429,19 +424,16 @@ class Flow:
         g.add_node("blind_rebuttal", self.blind_rebuttal, input_schema=BlindView)
         g.add_node("backtest", self.backtest, input_schema=BacktestView)
         g.add_node("informed_rebuttal", self.informed_rebuttal, input_schema=InformedView)
-        g.add_node("extra_checks", self.extra_checks, input_schema=CheckView)
         g.add_node("verdict", self.verdict, input_schema=VerdictView)
         g.add_edge(START, "design")
         g.add_edge("design", "blind_rebuttal")
         g.add_edge("blind_rebuttal", "backtest")
         g.add_edge("backtest", "informed_rebuttal")
-        g.add_conditional_edges("informed_rebuttal", lambda s: "extra_checks" if s.get("requested") else "verdict",
-                                ["extra_checks", "verdict"])
-        g.add_edge("extra_checks", "informed_rebuttal")
+        g.add_edge("informed_rebuttal", "verdict")
         g.add_edge("verdict", END)
         return g.compile(checkpointer=checkpointer)
 
 
 def start_state(run_id: str, spec: StrategySpec, trial_count: int = 1, method: str = "") -> State:
     return {"run_id": run_id, "spec": spec.model_dump(mode="json"), "method": method, "trial_count": trial_count,
-            "checks": {}, "failures": []}
+            "failures": []}

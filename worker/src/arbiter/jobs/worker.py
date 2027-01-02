@@ -34,7 +34,7 @@ STANDARDS = {"gates": "gates.v1.yaml", "segments": "segments.v1.yaml", "costs": 
 OWN_WORDS = ("name", "original_text", "interpretations", "rule", "equity")
 STAGE_KO = {"design": "검증 항목 선정 중", "blind_rebuttal": "백테스트 전 약점 검토 중",
             "backtest": "백테스트 실행 중", "informed_rebuttal": "백테스트 결과 검토 중",
-            "extra_checks": "추가 검사 실행 중", "verdict": "보고서 작성 중"}
+            "verdict": "보고서 작성 중"}
 
 CLAIM = f"""
 UPDATE verify_queue SET status = 'running', worker = %(worker)s, heartbeat_at = now(), started_at = now(),

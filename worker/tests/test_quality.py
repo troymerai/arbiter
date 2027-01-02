@@ -18,9 +18,9 @@ def test_practice_set_is_usable_and_covers_every_defect():
 
 def test_grading_needs_the_right_defect_and_silence_on_clean_ones():
     flawed, clean = sets.pair_items("practice.v1.yaml")[:2]
-    right = BlindRebuttal(defects=[{"weakness": flawed.defect, "evidence": "근거"}])
+    right = BlindRebuttal(defects=[{"weakness": flawed.defect, "evidence": "근거", "basis": "written"}])
     wrong = "selection" if flawed.defect != "selection" else "survivorship"
-    other = BlindRebuttal(defects=[{"weakness": wrong, "evidence": "근거"}])
+    other = BlindRebuttal(defects=[{"weakness": wrong, "evidence": "근거", "basis": "written"}])
     assert sets.grade_item(flawed, right)["right"] and not sets.grade_item(flawed, other)["right"]
     assert sets.grade_item(clean, BlindRebuttal())["right"] and not sets.grade_item(clean, other)["right"]
     assert not sets.grade_item(clean, None)["right"]

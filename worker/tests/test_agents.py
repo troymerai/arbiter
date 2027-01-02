@@ -8,8 +8,10 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from arbiter.agents import report_text as rt
 from arbiter.agents.backtester import SegmentBacktester
-from arbiter.agents.graph import Flow, settle, start_state
-from arbiter.contracts import VerdictReport
+from arbiter.agents.graph import Flow, conclude, pick_check, settle, start_state
+from arbiter.agents.shapes import CHECKS_FOR
+from arbiter.contracts import GateOutcome, VerdictReport
+from arbiter.engine.checks import CATALOG
 
 from .fake_llm import GOOD, FakeLLM
 from .specs import BREAKOUT, spec
@@ -32,9 +34,9 @@ def test_flow_reaches_a_valid_report(tester, tmp_path):
     assert report.draft and report.gates[-1].outcome == "not_run"
     assert "confirm.base.excess_cagr" in report.cited_numbers
     assert "{{" not in json.dumps(out["report"], ensure_ascii=False)
-    assert set(out["checks"]) == {"subperiods", "regime_split", "top_names_removed", "delisting_zero"}
+    assert set(out["checks"]) == set(CATALOG)  # 같은 전략은 언제나 같은 검사를 받는다
     assert any("peek_2026" in f for f in out["failures"])  # 목록에 없는 검사는 거부
-    assert out["rounds"] == 1
+    assert sum(x["agent"] == "informed_rebuttal" and not x["json"] for x in llm.seen) == 1  # 2차 반박은 한 번만 생각한다
 
 
 @pytest.mark.parametrize("agent", ["design", "blind_rebuttal"])
@@ -70,19 +72,29 @@ def test_backtester_refuses_sealed_prices(random_market):
         SegmentBacktester(moved, "confirm")
 
 
-def test_extra_rounds_stop_at_two(tester, tmp_path):
-    names = [["delisting_zero"], ["capacity"], ["market_beta"], ["large_caps_only"]]
-    rounds = [GOOD["informed_rebuttal"] | {"request_checks": n} for n in names]
-    out = go(FakeLLM(informed_rebuttal=rounds), tester, tmp_path)
-    assert out["rounds"] == 2 and "market_beta" not in out["checks"]
+PLAIN, TUNED = {"tuned_on_past_results": False}, {"tuned_on_past_results": True}
 
 
-def test_agent_cannot_drop_a_doubt_without_evidence():
-    checks = {"a": {"suspicious": True}, "b": {"suspicious": False}}
-    assert settle("refuted", "a", checks) == "confirmed"
-    assert settle("refuted", "b", checks) == "refuted"
-    assert settle("refuted", "c", checks) == "open"
-    assert settle("confirmed", "b", checks) == "confirmed"
+@pytest.mark.parametrize("row, spec_, checks, expect", [
+    ({"weakness": "capacity", "check": "capacity"}, PLAIN, {"capacity": {"suspicious": True}}, "confirmed"),
+    ({"weakness": "capacity", "check": "capacity"}, PLAIN, {"capacity": {"suspicious": False}}, "refuted"),
+    # 기본 규칙부터 비교 기준에 진 검사는 어느 쪽으로도 말해 주지 않는다
+    ({"weakness": "concentration", "check": "top_names_removed"}, PLAIN,
+     {"top_names_removed": {"suspicious": True, "moot": True}}, "open"),
+    # 과거 성과를 보며 고쳤다고 적어 냈으면 검사로 없앨 수 없다
+    ({"weakness": "selection", "check": "random_pick"}, TUNED, {"random_pick": {"suspicious": False}}, "confirmed"),
+    ({"weakness": "post_hoc_rule", "check": None}, TUNED, {}, "confirmed"),
+    ({"weakness": "post_hoc_rule", "check": None}, PLAIN, {}, None)])  # 코드가 정할 수 없다
+def test_code_decides_what_the_paired_check_says(row, spec_, checks, expect):
+    assert conclude(row, spec_, checks) == expect
+
+
+def test_agent_cannot_pair_a_doubt_with_a_check_that_does_not_fit():
+    assert pick_check("weak_rationale", "execution_delay") == "random_pick"  # 실제로 이렇게 짝지어 의심을 거둔 적이 있다
+    assert pick_check("weak_rationale", "market_beta") == "market_beta"
+    assert pick_check("capacity", None) == "capacity"
+    assert pick_check("post_hoc_rule", "capacity") is None
+    assert {c for fit in CHECKS_FOR.values() for c in fit} <= set(CATALOG)
 
 
 def test_agent_cannot_raise_a_verdict(tester, tmp_path):
@@ -106,7 +118,7 @@ def test_report_text_rules(bad, word):
 
 
 def test_bad_sentence_is_rewritten_once(tester, tmp_path):
-    llm = FakeLLM(verdict=[GOOD["verdict"] | {"headline": "해마다 99.9% 벌었다"}, GOOD["verdict"]])
+    llm = FakeLLM(verdict=[GOOD["verdict"] | {"headline": "비용을 빼고도 해마다 99.9% 벌었다"}, GOOD["verdict"]])
     out = go(llm, tester, tmp_path)
     assert out["report"]["headline"] == GOOD["verdict"]["headline"]
     assert "앞서 쓴 글의 문제" in llm.said_to("verdict")
@@ -156,7 +168,8 @@ def test_every_call_is_kept_word_for_word(tester, tmp_path):
         assert r["system"] and r["user"] and r["text"] and r["prompt_version"].endswith(".md") and "seconds" in r
 
 
-def test_one_bad_sentence_is_dropped_and_the_rest_is_kept(tester, tmp_path):
+def test_one_bad_sentence_is_dropped_and_the_rest_is_kept(tester, tmp_path, monkeypatch):
+    monkeypatch.setattr("arbiter.agents.graph.lost", lambda result: False)  # 진 전략의 이유는 코드가 쓴다
     good = dict(GOOD["verdict"], reasons=["비용을 빼면 연 {{confirm.base.excess_cagr}} 차이였다.",
                                           "두 번째 이유다. 나머지 796건은 모두 졌다."],
                 headline="비용 관문을 통과하지 못했다")
@@ -178,10 +191,9 @@ def test_check_names_become_korean_but_ids_stay():
     ("좋아 보인다", "open"), ("{{check.capacity.share_over_1pct}}만 넘었다", "refuted"),
     ("{{check.capacity.share_over_1pct}}이고 {{check.random_pick.beats_share}}였다", "open")])
 def test_doubt_without_a_paired_check_needs_clean_evidence(finding, expect):
-    from arbiter.agents.graph import settle
-
     checks = {"capacity": {"suspicious": False}, "random_pick": {"suspicious": True}}
-    assert settle("refuted", None, checks, finding) == expect
+    assert settle("refuted", checks, finding) == expect
+    assert settle("confirmed", checks, finding) == "confirmed"
 
 
 def test_text_cut_by_the_length_limit_ends_at_a_full_sentence():
@@ -232,11 +244,12 @@ def test_the_model_may_not_leave_out_a_field():
 
 
 def test_a_worry_is_not_counted_as_a_defect(tester, tmp_path):
-    answer = {"defects": [{"weakness": "weak_rationale", "evidence": "왜 통하는지 적지 않았다."},
-                          {"weakness": "survivorship", "evidence": "남은 종목만 썼다."}], "concerns": []}
+    answer = {"defects": [{"weakness": "weak_rationale", "evidence": "왜 통하는지 적지 않았다.", "basis": "written"},
+                          {"weakness": "unadjusted_price", "evidence": "합병을 고쳤는지 적지 않았다.", "basis": "missing"},
+                          {"weakness": "survivorship", "evidence": "남은 종목만 썼다.", "basis": "written"}], "concerns": []}
     out = go(FakeLLM(blind_rebuttal=answer), tester, tmp_path, method="지금 있는 종목만 썼다.")
     assert [d["weakness"] for d in out["blind"]["defects"]] == ["survivorship"]
-    assert [c["weakness"] for c in out["blind"]["concerns"]] == ["weak_rationale"]
+    assert [c["weakness"] for c in out["blind"]["concerns"]] == ["weak_rationale", "unadjusted_price"]
 
 
 def test_rule_tuned_on_past_results_never_passes(tester, tmp_path):
@@ -244,11 +257,6 @@ def test_rule_tuned_on_past_results_never_passes(tester, tmp_path):
     out = Flow(FakeLLM(), tester, tmp_path).build(InMemorySaver()).invoke(state, {"configurable": {"thread_id": "t1"}})
     assert out["report"]["verdict"] != "pass"
     assert {g["gate"]: g["outcome"] for g in out["report"]["gates"]}["tuned_rule"] == "hold"
-
-
-def test_check_that_says_nothing_neither_confirms_nor_clears():
-    checks = {"top_names_removed": {"suspicious": True, "moot": True}}
-    assert settle("confirmed", "top_names_removed", checks) == settle("refuted", "top_names_removed", checks) == "open"
 
 
 def test_missing_percent_signs_are_filled_in():
@@ -290,19 +298,70 @@ def test_headline_must_carry_a_reason(tester, tmp_path, headline, label):
         assert "넘지 못해" in out["report"]["headline"]
 
 
-def test_finding_does_not_contradict_the_check(tester, tmp_path):
-    """검사가 의심스러운데 에이전트가 "나타나지 않았다"고 쓰면, 보고서에는 검사 결과를 적는다."""
-    out = go(FakeLLM(), tester, tmp_path)
+@pytest.mark.parametrize("said", ["refuted", "confirmed", "open"])
+def test_finding_does_not_contradict_the_check(tester, tmp_path, said):
+    """에이전트가 무엇이라고 하든 결론은 검사를 따르고, 다르게 말했으면 보고서에는 검사 결과를 적는다."""
+    words = "내린 달의 초과 성과는 {{check.regime_split.down_excess}}였다"
+    answer = {"findings": [{"rebuttal_id": "b1", "status": said, "finding": words}], "new_rebuttals": []}
+    out = go(FakeLLM(informed_rebuttal=answer), tester, tmp_path)
     row = next(r for r in out["rebuttals"] if r["rebuttal_id"] == "b1")
-    if out["checks"]["regime_split"]["suspicious"]:
-        assert row["status"] == "confirmed" and row["finding"].startswith("검사 결과가 의심스러움")
-    else:
-        assert row["status"] == "refuted"
+    assert row["status"] == ("confirmed" if out["checks"]["regime_split"]["suspicious"] else "refuted")
+    assert row["finding"].startswith("내린 달의" if said == row["status"] else "검사 결과가")
 
 
-def test_a_forgotten_answer_does_not_leave_a_finished_check_open(tester, tmp_path):
-    silent = GOOD["informed_rebuttal"] | {"findings": []}
-    out = go(FakeLLM(informed_rebuttal=silent), tester, tmp_path)
+@pytest.mark.parametrize("answer", [GOOD["informed_rebuttal"] | {"findings": []}, RuntimeError("꺼짐")])
+def test_a_forgotten_answer_does_not_leave_a_finished_check_open(tester, tmp_path, answer):
+    out = go(FakeLLM(informed_rebuttal=answer), tester, tmp_path)
     for r in out["rebuttals"]:
-        if r["check"] in out["checks"] and not out["checks"][r["check"]]["moot"]:
-            assert r["status"] != "open" and r["finding"]
+        assert r["finding"] and (r["status"] != "open" or out["checks"][r["check"]]["moot"])
+
+
+def test_new_doubt_is_settled_by_code(tester, tmp_path):
+    fresh = [{"weakness": "capacity", "claim": "살 수 있는 금액이 작다.", "predicted_symptom": "넘는 매매가 많다.", "check": "market_beta"},
+             {"weakness": "post_hoc_rule", "claim": "예외를 덧붙였다.", "predicted_symptom": "빼면 나빠진다.", "check": None}]
+    out = go(FakeLLM(informed_rebuttal={"findings": [], "new_rebuttals": fresh}), tester, tmp_path)
+    big, rule = out["rebuttals"][-2:]
+    assert big["check"] == "capacity" and big["status"] == ("confirmed" if out["checks"]["capacity"]["suspicious"] else "refuted")
+    assert rule["status"] == "open" and rule["finding"]
+
+
+# ---- 비교 기준보다 덜 번 전략
+
+
+def worse(result, by: float = 0.5):
+    """모든 실행이 비교 기준에 크게 진 결과."""
+    runs = {k: r.model_copy(update={"excess_cagr": r.excess_cagr - by}) for k, r in result.runs.items()}
+    gates = [g.model_copy(update={"outcome": GateOutcome.rejected if g.gate in ("after_cost", "param_neighbors")
+                                  else GateOutcome.hold, "value": 0.0 if g.gate == "param_neighbors" else g.value})
+             for g in result.gates]
+    return result.model_copy(update={"runs": runs, "gates": gates})
+
+
+class Losing:
+    def __init__(self, tester):
+        self.checks, self.real = tester.checks, tester
+
+    def evaluate(self, *a):
+        return worse(self.real.evaluate(*a))
+
+
+def test_reasons_of_a_losing_strategy_come_from_code(tester, tmp_path):
+    """크게 진 전략에 "이득이 사라진다"고 적은 일이 있었다. 모델이 쓴 이유는 싣지 않는다."""
+    llm = FakeLLM(verdict=GOOD["verdict"] | {"reasons": ["숫자를 조금만 바꿔도 이득이 사라진다."]})
+    out = go(llm, Losing(tester), tmp_path)
+    reasons = out["report"]["reasons"]
+    assert 2 <= len(reasons) <= 5 and not any("이득이 사라" in x for x in reasons)
+    assert "비교 기준보다 덜 벌었다" in reasons[0] and "{{" not in " ".join(reasons)
+    assert any("숫자를 잘못 골라서 진 것으로 보기 어렵다" in x for x in reasons)
+    assert "이 전략은 비교 기준보다 덜 벌었다" in llm.said_to("verdict")
+    assert {"confirm.base.excess_cagr", "confirm.cost_x2.excess_cagr"} <= out["report"]["cited_numbers"].keys()
+
+
+def test_losing_reasons_say_whether_costs_were_to_blame(tester):
+    from arbiter.agents.losing import losing_reasons
+
+    result = worse(tester.evaluate(spec(BREAKOUT), 1))
+    bench = result.runs["base"].benchmark.cagr
+    said = [losing_reasons(result, result.gates, result.numbers() | {"check.random_pick.own_cagr_before_cost": bench + x})[0]
+            for x in (-0.01, 0.01)]
+    assert "비용이 없었더라도 뒤졌다" in said[0] and "비용이 그보다 컸다" in said[1]

@@ -15,7 +15,8 @@ SET = "practice.v1.yaml"
 
 
 def fake(**kw):
-    return FakeLLM(blind_rebuttal={"defects": [{"weakness": "look_ahead", "evidence": "나중 값을 썼다"}], "concerns": []},
+    found = {"weakness": "look_ahead", "evidence": "나중 값을 썼다", "basis": "written"}
+    return FakeLLM(blind_rebuttal={"defects": [found], "concerns": []},
                    informed_rebuttal={"defects": [], "reason": "까닭"}, **kw)
 
 

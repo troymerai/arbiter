@@ -39,10 +39,10 @@ WEAKNESS_KO = {
     "capacity": "거래대금에 비해 사는 금액이 클 수 있다",
     "weak_rationale": "왜 통하는지 설명이 약해 우연일 수 있다",
 }
-# 에이전트가 확인할 검사를 적지 않았을 때 쓰는 검사
-DEFAULT_CHECK = {"single_regime": "regime_split", "concentration": "top_names_removed", "capacity": "capacity",
-                 "weak_rationale": "random_pick", "selection": "random_pick", "survivorship": "delisting_zero",
-                 "unrealistic_fill": "execution_delay"}
+# 의심의 유형마다 확인할 수 있는 검사. 에이전트는 이 가운데서만 고르고, 다른 것을 고르면 맨 앞의 것을 쓴다
+CHECKS_FOR = {"single_regime": ("regime_split", "subperiods"), "concentration": ("top_names_removed", "subperiods"),
+              "capacity": ("capacity",), "weak_rationale": ("random_pick", "market_beta"), "selection": ("random_pick",),
+              "survivorship": ("delisting_zero",), "unrealistic_fill": ("execution_delay",)}
 DEFECTS = list(WEAKNESS_KO)[:10]  # 품질 검사에서 쓰는 결함 유형 10개
 # ARBITER 엔진으로 돌린 결과에는 있을 수 없는 문제. 제출된 검증 방법이 따로 있을 때만 말이 된다
 ENGINE_PREVENTS = {"look_ahead", "survivorship", "full_sample_scaling", "overlapping_samples", "unrealistic_fill",
@@ -76,6 +76,10 @@ class Defect(BaseModel):
     evidence: Text
 
 
+class GroundedDefect(Defect):
+    basis: Literal["written", "missing"]  # 글에 적힌 일이 잘못인가, 적혀 있지 않아 의심하는 것인가
+
+
 class Concern(BaseModel):
     weakness: Weakness
     claim: Text
@@ -84,15 +88,17 @@ class Concern(BaseModel):
 
 
 class BlindRebuttal(BaseModel):
-    defects: Annotated[list[Defect], Field(max_length=4)] = []
+    """글에 적히지 않은 일을 근거로 든 것은 코드가 걱정거리로 옮긴다."""
+
+    defects: Annotated[list[GroundedDefect], Field(max_length=4)] = []
     concerns: Annotated[list[Concern], Field(max_length=3)] = []
 
     @model_validator(mode="after")
-    def _only_plain_mistakes(self) -> BlindRebuttal:
-        """쏠림, 금액, 약한 근거는 잘못이 아니라 확인할 거리다. defects에 적었으면 concerns로 옮긴다."""
+    def _only_written_mistakes(self) -> BlindRebuttal:
+        """쏠림, 금액, 약한 근거와 글에 적히지 않은 일은 잘못이 아니라 확인할 거리다. defects에 적었으면 옮긴다."""
         soft = [Concern(weakness=d.weakness, claim=d.evidence, predicted_symptom="짝지은 검사에서 의심스러운 값이 나온다.")
-                for d in self.defects if d.weakness not in DEFECTS]
-        self.defects = [d for d in self.defects if d.weakness in DEFECTS]
+                for d in self.defects if d.weakness not in DEFECTS or d.basis == "missing"]
+        self.defects = [d for d in self.defects if d.weakness in DEFECTS and d.basis == "written"]
         self.concerns = [*self.concerns, *soft]
         return self
 
@@ -112,7 +118,6 @@ class Finding(BaseModel):
 class InformedRebuttal(BaseModel):
     findings: list[Finding] = []
     new_rebuttals: Annotated[list[NewDoubt], Field(max_length=2)] = []
-    request_checks: Annotated[list[str], Field(max_length=3)] = []
 
 
 class VerdictText(BaseModel):
