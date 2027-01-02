@@ -71,7 +71,8 @@ class Agreement {
 
         @Override
         public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-            if (request.getUserPrincipal() == null || request.getSession().getAttribute(DONE) != null) {
+            if (request.getUserPrincipal() == null || request.isUserInRole("GUEST")  // 손님은 들어오는 화면에서 읽는다
+                    || request.getSession().getAttribute(DONE) != null) {
                 return true;
             }
             if (agreement.agreed(request.getUserPrincipal().getName())) {

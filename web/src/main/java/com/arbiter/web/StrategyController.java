@@ -36,16 +36,18 @@ class StrategyController {
     private final Strategies strategies;
     private final SpecValidator validator;
     private final JsonMapper json;
+    private final Guests guests;
     private final int maxWaiting;
 
     StrategyController(JdbcClient db, Members members, Verifications verifications, Strategies strategies,
-                       SpecValidator validator, JsonMapper json, @Value("${arbiter.max-waiting}") int maxWaiting) {
+                       SpecValidator validator, JsonMapper json, Guests guests, @Value("${arbiter.max-waiting}") int maxWaiting) {
         this.db = db;
         this.members = members;
         this.verifications = verifications;
         this.strategies = strategies;
         this.validator = validator;
         this.json = json;
+        this.guests = guests;
         this.maxWaiting = maxWaiting;
     }
 
@@ -151,6 +153,8 @@ class StrategyController {
             }
             if (verifications.waiting(owner) >= maxWaiting) {
                 problems = List.of("검증 " + maxWaiting + "개가 아직 끝나지 않았어요. 하나가 끝나면 다시 맡겨 주세요.");
+            } else if (guests.verified(owner) instanceof String over) {
+                problems = List.of(over);
             }
         }
         if (!problems.isEmpty()) {

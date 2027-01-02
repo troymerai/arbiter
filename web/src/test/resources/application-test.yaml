@@ -2,4 +2,5 @@ spring:
   datasource:
     url: jdbc:postgresql://${ARBITER_PG_HOST:127.0.0.1}:${ARBITER_PG_PORT:5432}/arbiter_test
 arbiter:
+  guest-port: 0   # 켜 둔 웹이 쓰는 문과 부딪치지 않게 한다. GuestLinkTest만 빈 번호를 골라 연다
   first-invite: false

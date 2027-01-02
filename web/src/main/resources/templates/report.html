@@ -1,5 +1,5 @@
 <!doctype html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(${s.name}, ${s.shared ? 'strategies' : 'mine'}, ~{::main})}">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" th:replace="~{layout :: page(${s.name}, ${s.shared ? 'strategies' : 'mine'}, ~{::main})}">
 <main>
 <div class="box-wide" th:if="${param.same}" role="status">전에 맡긴 전략과 규칙이 같아서, 그때의 검증을 보여 드려요.</div>
 <div class="turn"><a class="back" th:href="${s.shared ? '/strategies' : '/'}" th:text="${s.shared ? '‹ 전략' : '‹ 내 전략'}"></a>
@@ -19,7 +19,7 @@
 </div>
 
 <div class="g" th:if="${page != null}">
-<form class="card c12" th:if="${s.mine and !s.shared and s.verdict == 'pass'}" th:action="@{/strategies/{id}/joins(id=${s.id})}" method="post"><div class="top"><div><h2
+<form class="card c12" sec:authorize="!hasRole('GUEST')" th:if="${s.mine and !s.shared and s.verdict == 'pass'}" th:action="@{/strategies/{id}/joins(id=${s.id})}" method="post"><div class="top"><div><h2
   th:text="${s.joins ? '모의 포트폴리오에 담겨 있어요' : '모의 포트폴리오에 담을 수 있어요'}"></h2><p class="sub gap-t">모든 회원이 보는 포트폴리오예요. 전략 이름과 규칙은 알려 주지 않고, 비중과 수익률만 보여요.</p></div><button class="btn sm"
   th:classappend="${s.joins ? 'alt' : ''}" name="on" th:value="${!s.joins}" th:attr="aria-pressed=${s.joins}" th:text="${s.joins ? '빼기' : '담기'}"></button></div></form>
 

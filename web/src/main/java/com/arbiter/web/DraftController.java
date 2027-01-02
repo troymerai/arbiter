@@ -43,16 +43,18 @@ class DraftController {
     private final SpecValidator validator;
     private final JsonMapper json;
     private final Pages pages;
+    private final Guests guests;
     private final int maxWaiting;
 
     DraftController(JdbcClient db, Members members, Verifications verifications, SpecValidator validator, JsonMapper json,
-                    Pages pages, @Value("${arbiter.max-waiting}") int maxWaiting) {
+                    Pages pages, Guests guests, @Value("${arbiter.max-waiting}") int maxWaiting) {
         this.db = db;
         this.members = members;
         this.verifications = verifications;
         this.validator = validator;
         this.json = json;
         this.pages = pages;
+        this.guests = guests;
         this.maxWaiting = maxWaiting;
     }
 
@@ -72,6 +74,7 @@ class DraftController {
         if (problem == null && tooMany(owner)) {
             problem = "글 " + maxWaiting + "개를 아직 규칙으로 바꾸는 중이에요. 잠시 뒤에 다시 해 주세요.";
         }
+        problem = problem == null ? guests.drafted(owner) : problem;
         if (problem != null) {
             back.addFlashAttribute("problems", List.of(problem));
             back.addFlashAttribute("text", text.substring(0, Math.min(text.length(), 4 * LONGEST)));
@@ -113,8 +116,9 @@ class DraftController {
             answers.addObject().put("question", questions.get(i).asString())
                     .put("answer", said.isEmpty() ? "알아서 해 달라" : said.substring(0, Math.min(said.length(), LONGEST_ANSWER)));
         }
-        if (answers.isEmpty() || tooMany(owner)) {
-            back.addFlashAttribute("problems", List.of("지금은 답을 반영할 수 없어요. 잠시 뒤에 다시 해 주세요."));
+        String over = guests.drafted(owner);
+        if (over != null || answers.isEmpty() || tooMany(owner)) {
+            back.addFlashAttribute("problems", List.of(over != null ? over : "지금은 답을 반영할 수 없어요. 잠시 뒤에 다시 해 주세요."));
             return "redirect:/drafts/" + id;
         }
         return "redirect:/drafts/" + add(owner, draft.text(), json.writeValueAsString(answers));
@@ -136,6 +140,7 @@ class DraftController {
                 : verifications.waiting(owner) >= maxWaiting
                 ? "검증 " + maxWaiting + "개가 아직 끝나지 않았어요. 하나가 끝나면 다시 맡겨 주세요."
                 : validator.unfit(((ObjectNode) spec.deepCopy()).put("name", title).toString());
+        problem = problem == null ? guests.verified(owner) : problem;
         if (problem != null) {
             back.addFlashAttribute("problems", List.of(problem));
             back.addFlashAttribute("name", title);

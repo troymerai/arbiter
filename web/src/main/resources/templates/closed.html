@@ -1,0 +1,7 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page('초대받은 분만 볼 수 있어요', '', ~{::main})}">
+<main class="solo"><section class="card" th:with="ended=${param.ended != null}">
+  <h1 th:text="${ended ? '지금은 들어갈 수 없는 링크예요' : '받은 링크로 들어와 주세요'}"></h1>
+  <p class="lead" th:text="${ended ? '기간이 끝났거나 주소가 잘못됐어요. 링크를 보낸 분에게 알려 주세요.' : '초대받은 분만 볼 수 있는 화면이에요. 받은 링크를 한 번 더 누르면 이어서 볼 수 있어요.'}"></p>
+</section></main>
+</html>
