@@ -70,8 +70,8 @@
 <rect x="642" y="204" width="157" height="110" rx="10" fill="#fff" stroke="#b4bde4" stroke-width="1.3"/>
 <path transform="translate(709.5 221.0) scale(.92)" d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5" fill="none" stroke="#27378c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="720.5" y="261.0" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">2차 반박</text>
-<text x="720.5" y="279.0" font-size="12" fill="#565b66" text-anchor="middle">추가 검사를</text>
-<text x="720.5" y="295.0" font-size="12" fill="#565b66" text-anchor="middle">두 번까지 요청</text>
+<text x="720.5" y="279.0" font-size="12" fill="#565b66" text-anchor="middle">검사 9가지 결과로</text>
+<text x="720.5" y="295.0" font-size="12" fill="#565b66" text-anchor="middle">의심을 다시 확인</text>
 <rect x="814" y="204" width="157" height="110" rx="10" fill="#fff" stroke="#b4bde4" stroke-width="1.3"/>
 <path transform="translate(881.5 221.0) scale(.92)" d="M4 5h16v14H4zM8 12l3 3 5-6" fill="none" stroke="#27378c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="892.5" y="261.0" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">심사 기준 8개</text>
@@ -81,7 +81,7 @@
 <path transform="translate(279.5 378.0) scale(.92)" d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" fill="none" stroke="#27378c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="290.5" y="418.0" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">Qwen4-35B-A3B</text>
 <text x="290.5" y="436.0" font-size="12" fill="#565b66" text-anchor="middle">말을 규칙으로 옮기고,</text>
-<text x="290.5" y="452.0" font-size="12" fill="#565b66" text-anchor="middle">추가 검사를 고르고, 약점을 적음</text>
+<text x="290.5" y="452.0" font-size="12" fill="#565b66" text-anchor="middle">먼저 볼 검사와 약점을 적음</text>
 <rect x="470" y="362" width="157" height="108" rx="10" fill="#fff" stroke="#9cc7b1" stroke-width="1.3"/>
 <path transform="translate(537.5 378.0) scale(.92)" d="M5 6c0-4 14-4 14 0v12c0 4-14 4-14 0zM5 6c0 4 14 4 14 0M5 12c0 4 14 4 14 0" fill="none" stroke="#3b7f5e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="548.5" y="418.0" font-size="14.5" fill="#16181d" text-anchor="middle" font-weight="700">시세 저장소</text>
@@ -121,9 +121,8 @@
 <path d="M892.5 204V178" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)"/>
 <path d="M283 259H296" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)"/>
 <path d="M455 259H468" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)"/>
-<path d="M627 247H640" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)"/>
+<path d="M627 259H640" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)"/>
 <path d="M799 259H812" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)"/>
-<path d="M642 273H629" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)"/>
 <path d="M204.5 316V360" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
 <path d="M376.5 316V360" fill="none" stroke="#27378c" stroke-width="2" marker-end="url(#navy)" marker-start="url(#navy)"/>
 <path d="M548.5 360V316" fill="none" stroke="#3b7f5e" stroke-width="2" marker-end="url(#green)"/>

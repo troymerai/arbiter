@@ -41,14 +41,15 @@ Everything, including the AI model, runs on one PC, and the text and rules of a 
 
 | What was measured | Result |
 | --- | ---: |
-| Finding the flaw in 60 flawed strategies | 97% |
-| Leaving 60 sound strategies alone | 85% |
+| Finding the flaw in 60 flawed strategies | 99% |
+| Leaving 120 sound strategies alone | 99% |
 | Turning 40 plain-Korean strategies into rules | 100% |
-| Verifying one strategy and writing the report | 3 min 35 s |
+| Verifying one strategy and writing the report | 1 min 16 s |
 
 - An AI (Claude) wrote and checked the questions and answers. No person reviewed them.
+- The first two rows use questions the prompt had never seen, answered three times each. The previous prompt scored 100% and 93% on the same questions.
 - The plain-Korean strategies were used while tuning the prompt, so new sentences may score lower.
-- Hiding the results from the critic was expected to help, but it did not. Over three runs of the same questions it scored 92.2%, below the two setups that saw the results (95.0% and 94.2%). The gaps could be chance. ARBITER keeps the blind critic because the record can show that its objections were not made up after seeing the results.
+- Hiding the results from the critic was expected to help, but it did not. With the previous prompt and a different set of questions, run three times, it scored 92.2%, below the two setups that saw the results (95.0% and 94.2%). The gaps could be chance. ARBITER keeps the blind critic because the record can show that its objections were not made up after seeing the results.
 
 The time is a median, measured on a PC with one 16 GB graphics card. Methods and full tables are in [quality](quality/README.md) (Korean).
 
