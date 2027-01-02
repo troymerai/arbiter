@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from dataclasses import dataclass
 
@@ -28,15 +29,25 @@ def load(name: str) -> dict:
     return yaml.safe_load((FOLDER / name).read_text(encoding="utf-8"))
 
 
+def _shown(entry: dict, method: str) -> str:
+    return f"이름: {entry['name']}\n원문: {entry['strategy']}\n제출된 검증 방법: {' '.join(method.split())}"
+
+
 def pair_items(name: str, part: str = "pairs") -> list[Item]:
     """part가 real_mistakes면 60쌍 점수에 넣지 않는, 실제로 했던 실수 문제."""
-    out = []
-    for p in load(name).get(part, []):
-        for side in ("flawed", "clean"):
-            method = " ".join(p["method"].replace("{x}", p[side]).split())
-            text = f"이름: {p['name']}\n원문: {p['strategy']}\n제출된 검증 방법: {method}"
-            out.append(Item(f"{p['id']}-{side}", p["id"], p["defect"] if side == "flawed" else None, text))
-    return out
+    return [Item(f"{p['id']}-{side}", p["id"], p["defect"] if side == "flawed" else None,
+                 _shown(p, p["method"].replace("{x}", p[side])))
+            for p in load(name).get(part, []) for side in ("flawed", "clean")]
+
+
+def clean_items(name: str) -> list[Item]:
+    """짝이 없는 정상 글. 두 번째 시험 문제에만 있다."""
+    return [Item(c["id"], c["id"], None, _shown(c, c["method"])) for c in load(name).get("clean", [])]
+
+
+def fingerprint(name: str) -> str:
+    """문제지의 지문. 지시문을 고치기 전에 적어 두고, 쓸 때 그대로인지 본다."""
+    return hashlib.sha256((FOLDER / name).read_text(encoding="utf-8").encode()).hexdigest()
 
 
 def set_problems(name: str) -> list[str]:
@@ -53,6 +64,12 @@ def set_problems(name: str) -> list[str]:
         if p["id"] in seen or p["name"] in seen:
             found.append(f"{p['id']}: 번호나 이름이 겹친다")
         seen |= {p["id"], p["name"]}
+    for c in data.get("clean", []):
+        if c["topic"] not in DEFECTS:
+            found.append(f"{c['id']}: 없는 주제 {c['topic']}")
+        if c["id"] in seen or c["name"] in seen:
+            found.append(f"{c['id']}: 번호나 이름이 겹친다")
+        seen |= {c["id"], c["name"]}
     return found
 
 
